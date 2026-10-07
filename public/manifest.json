@@ -1,0 +1,21 @@
+{
+  "id": "/",
+  "name": "Taxi Amigo - Plataforma de Despacho",
+  "short_name": "Taxi Amigo",
+  "description": "Plataforma integral de despacho, control de taxis, Call Center, administración y PWA móvil para conductores.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0F172A",
+  "theme_color": "#F59E0B",
+  "categories": ["transportation", "productivity", "utilities"],
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "192x192 512x512",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

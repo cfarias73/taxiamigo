@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="100%" height="100%">
+  <defs>
+    <linearGradient id="yellowGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FCD34D" />
+      <stop offset="50%" stop-color="#F59E0B" />
+      <stop offset="100%" stop-color="#D97706" />
+    </linearGradient>
+    <linearGradient id="darkGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1F2937" />
+      <stop offset="100%" stop-color="#0F172A" />
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#000000" flood-opacity="0.5"/>
+    </filter>
+  </defs>
+
+  <!-- Background rounded rectangle -->
+  <rect width="512" height="512" rx="112" fill="url(#darkGrad)"/>
+  
+  <!-- Outer glowing taxi border -->
+  <rect x="16" y="16" width="480" height="480" rx="96" fill="none" stroke="url(#yellowGrad)" stroke-width="6" opacity="0.4"/>
+
+  <!-- Checkerboard Header Pattern (Taxi Amigo Identity) -->
+  <g transform="translate(64, 48)" opacity="0.9">
+    <rect x="0" y="0" width="24" height="24" fill="#F59E0B"/>
+    <rect x="24" y="0" width="24" height="24" fill="#FFFFFF"/>
+    <rect x="48" y="0" width="24" height="24" fill="#F59E0B"/>
+    <rect x="72" y="0" width="24" height="24" fill="#FFFFFF"/>
+    <rect x="96" y="0" width="24" height="24" fill="#F59E0B"/>
+    <rect x="120" y="0" width="24" height="24" fill="#FFFFFF"/>
+    <rect x="144" y="0" width="24" height="24" fill="#F59E0B"/>
+    <rect x="168" y="0" width="24" height="24" fill="#FFFFFF"/>
+    <rect x="192" y="0" width="24" height="24" fill="#F59E0B"/>
+    <rect x="216" y="0" width="24" height="24" fill="#FFFFFF"/>
+    <rect x="240" y="0" width="24" height="24" fill="#F59E0B"/>
+    <rect x="264" y="0" width="24" height="24" fill="#FFFFFF"/>
+    <rect x="288" y="0" width="24" height="24" fill="#F59E0B"/>
+    <rect x="312" y="0" width="24" height="24" fill="#FFFFFF"/>
+    <rect x="336" y="0" width="24" height="24" fill="#F59E0B"/>
+    <rect x="360" y="0" width="24" height="24" fill="#FFFFFF"/>
+  </g>
+
+  <!-- Taxi Amigo Center Badge -->
+  <g filter="url(#shadow)" transform="translate(256, 260)">
+    <!-- Taxi Roof Light -->
+    <path d="M-50 -130 L50 -130 L65 -90 L-65 -90 Z" fill="#FBBF24" stroke="#111827" stroke-width="4"/>
+    <text x="0" y="-102" font-family="'Plus Jakarta Sans', sans-serif" font-weight="900" font-size="22" fill="#111827" text-anchor="middle" letter-spacing="2">TAXI</text>
+
+    <!-- Main Car Body -->
+    <path d="M-150 40 
+             L-140 -20 
+             Q-130 -60 -80 -70 
+             L80 -70 
+             Q130 -60 140 -20 
+             L150 40 
+             Q150 70 130 75 
+             L-130 75 
+             Q-150 70 -150 40 Z" fill="url(#yellowGrad)" stroke="#111827" stroke-width="6"/>
+
+    <!-- Windshield -->
+    <path d="M-115 -15 
+             L-70 -55 
+             L70 -55 
+             L115 -15 
+             Z" fill="#111827"/>
+    
+    <!-- Windshield Reflection -->
+    <path d="M-60 -50 L-30 -50 L-65 -18 L-95 -18 Z" fill="#38BDF8" opacity="0.6"/>
+
+    <!-- Grille & Headlights -->
+    <rect x="-80" y="15" width="160" height="35" rx="8" fill="#111827"/>
+    <circle cx="-110" cy="25" r="18" fill="#FEF08A" stroke="#CA8A04" stroke-width="3"/>
+    <circle cx="110" cy="25" r="18" fill="#FEF08A" stroke="#CA8A04" stroke-width="3"/>
+
+    <!-- Grille Slots -->
+    <line x1="-50" y1="25" x2="-50" y2="40" stroke="#F59E0B" stroke-width="4" stroke-linecap="round"/>
+    <line x1="-25" y1="25" x2="-25" y2="40" stroke="#F59E0B" stroke-width="4" stroke-linecap="round"/>
+    <line x1="0" y1="25" x2="0" y2="40" stroke="#F59E0B" stroke-width="4" stroke-linecap="round"/>
+    <line x1="25" y1="25" x2="25" y2="40" stroke="#F59E0B" stroke-width="4" stroke-linecap="round"/>
+    <line x1="50" y1="25" x2="50" y2="40" stroke="#F59E0B" stroke-width="4" stroke-linecap="round"/>
+
+    <!-- Front Bumper -->
+    <rect x="-140" y="55" width="280" height="22" rx="10" fill="#0F172A" stroke="#475569" stroke-width="2"/>
+    <rect x="-40" y="60" width="80" height="12" rx="3" fill="#FFFFFF"/>
+    <text x="0" y="70" font-family="'JetBrains Mono', monospace" font-weight="700" font-size="9" fill="#000000" text-anchor="middle">AMIGO-01</text>
+  </g>
+
+  <!-- Typography Brand "TAXI AMIGO" -->
+  <text x="256" y="420" font-family="'Plus Jakarta Sans', sans-serif" font-weight="900" font-size="44" fill="#FFFFFF" text-anchor="middle" letter-spacing="4">
+    TAXI <tspan fill="#F59E0B">AMIGO</tspan>
+  </text>
+  <text x="256" y="450" font-family="'Plus Jakarta Sans', sans-serif" font-weight="600" font-size="14" fill="#94A3B8" text-anchor="middle" letter-spacing="3">
+    DESPACHO &amp; CONTROL
+  </text>
+</svg>

@@ -1,0 +1,6 @@
+{
+  "name": "Taxi Amigo - Plataforma Integral de Despacho y PWA Conductor",
+  "description": "Plataforma integral de despacho, control de taxis, Call Center, administración de flotilla y PWA móvil para conductores.",
+  "requestFramePermissions": ["camera", "geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

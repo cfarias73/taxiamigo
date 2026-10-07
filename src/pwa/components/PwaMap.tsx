@@ -1,0 +1,360 @@
+import React, { useState, useEffect, useRef } from 'react';
+import L from 'leaflet';
+import { 
+  Navigation, 
+  Compass, 
+  Plus, 
+  Minus, 
+  MapPin, 
+  Layers, 
+  Radio, 
+  Maximize2,
+  LocateFixed,
+  Route,
+  AlertCircle,
+  Sparkles
+} from 'lucide-react';
+import { useTaxi } from '../../context/TaxiContext';
+import { MAP_TILE_PROVIDERS, fetchDrivingRouteOSM, RouteInfo } from '../../services/osmGeocoding';
+
+export const PwaMap: React.FC = () => {
+  const { 
+    currentDriver, 
+    activeTrip, 
+    userLocation, 
+    locationPermission, 
+    requestUserLocation, 
+    locationError 
+  } = useTaxi();
+
+  const mapContainerRef = useRef<HTMLDivElement>(null);
+  const mapInstanceRef = useRef<L.Map | null>(null);
+  const driverMarkerRef = useRef<L.Marker | null>(null);
+  const accuracyCircleRef = useRef<L.Circle | null>(null);
+  const routePolylineRef = useRef<L.Polyline | null>(null);
+  const tripMarkersRef = useRef<L.LayerGroup | null>(null);
+  const tileLayerRef = useRef<L.TileLayer | null>(null);
+
+  const [tileMode, setTileMode] = useState<'dark' | 'osm' | 'hot'>('dark');
+  const [routeInfo, setRouteInfo] = useState<RouteInfo | null>(null);
+  const [simulatedLat, setSimulatedLat] = useState<number>(userLocation?.lat || currentDriver?.current_lat || 19.4326);
+  const [simulatedLng, setSimulatedLng] = useState<number>(userLocation?.lng || currentDriver?.current_lng || -99.1332);
+  const [isFollowing, setIsFollowing] = useState<boolean>(true);
+
+  // Status color helper
+  const getStatusColor = () => {
+    switch (currentDriver?.current_status) {
+      case 'libre': return '#10B981';
+      case 'encamino':
+      case 'asignado': return '#F59E0B';
+      case 'abordar': return '#8B5CF6';
+      default: return '#64748B';
+    }
+  };
+
+  // Initialize Leaflet Map
+  useEffect(() => {
+    if (!mapContainerRef.current || mapInstanceRef.current) return;
+
+    const initialLat = userLocation?.lat || currentDriver?.current_lat || 19.4326;
+    const initialLng = userLocation?.lng || currentDriver?.current_lng || -99.1332;
+
+    const map = L.map(mapContainerRef.current, {
+      center: [initialLat, initialLng],
+      zoom: 16,
+      zoomControl: false,
+    });
+
+    const provider = MAP_TILE_PROVIDERS[tileMode];
+    const tileLayer = L.tileLayer(provider.url, {
+      attribution: provider.attribution,
+      maxZoom: provider.maxZoom,
+      subdomains: provider.subdomains,
+    }).addTo(map);
+
+    tileLayerRef.current = tileLayer;
+
+    if (tileMode === 'dark') {
+      map.getPanes().tilePane.classList.add('dark-osm-tiles');
+    }
+
+    const tripMarkers = L.layerGroup().addTo(map);
+    tripMarkersRef.current = tripMarkers;
+
+    // Create Driver Marker Icon
+    const driverIconHtml = `
+      <div class="relative group" style="transform: translate(-50%, -50%);">
+        <div class="absolute -inset-3 rounded-full bg-amber-400/25 animate-ping pointer-events-none"></div>
+        <div class="relative flex items-center justify-center w-11 h-11 rounded-full bg-slate-950 border-3 shadow-2xl" style="border-color: ${getStatusColor()};">
+          <span class="text-xs font-black text-amber-400 font-mono tracking-tight">
+            ${currentDriver?.eco_number || '14'}
+          </span>
+        </div>
+        <div class="absolute -top-1.5 left-1/2 -translate-x-1/2 w-0 h-0 border-l-[5px] border-l-transparent border-r-[5px] border-r-transparent border-b-[8px]" style="border-b-color: ${getStatusColor()};"></div>
+      </div>
+    `;
+
+    const customDriverIcon = L.divIcon({
+      className: 'driver-pwa-marker',
+      html: driverIconHtml,
+      iconSize: [44, 44],
+      iconAnchor: [22, 22],
+    });
+
+    const driverMarker = L.marker([initialLat, initialLng], { icon: customDriverIcon }).addTo(map);
+    driverMarkerRef.current = driverMarker;
+
+    mapInstanceRef.current = map;
+
+    // Handle user drag: turn off auto follow
+    map.on('dragstart', () => {
+      setIsFollowing(false);
+    });
+
+    setTimeout(() => {
+      map.invalidateSize();
+    }, 200);
+
+    return () => {
+      map.remove();
+      mapInstanceRef.current = null;
+    };
+  }, []);
+
+  // Update map when real userLocation arrives
+  useEffect(() => {
+    if (userLocation && mapInstanceRef.current) {
+      setSimulatedLat(userLocation.lat);
+      setSimulatedLng(userLocation.lng);
+
+      if (driverMarkerRef.current) {
+        driverMarkerRef.current.setLatLng([userLocation.lat, userLocation.lng]);
+      }
+
+      if (accuracyCircleRef.current) {
+        mapInstanceRef.current.removeLayer(accuracyCircleRef.current);
+      }
+
+      // Add accuracy circle
+      if (userLocation.accuracy && userLocation.accuracy < 2000) {
+        const circle = L.circle([userLocation.lat, userLocation.lng], {
+          radius: Math.max(15, userLocation.accuracy),
+          color: '#10B981',
+          fillColor: '#10B981',
+          fillOpacity: 0.12,
+          weight: 1,
+          dashArray: '4, 4',
+        }).addTo(mapInstanceRef.current);
+        accuracyCircleRef.current = circle;
+      }
+
+      mapInstanceRef.current.flyTo([userLocation.lat, userLocation.lng], 16, { duration: 1.2 });
+    }
+  }, [userLocation]);
+
+  // Update Tile Layer when tileMode changes
+  useEffect(() => {
+    if (!mapInstanceRef.current || !tileLayerRef.current) return;
+    const provider = MAP_TILE_PROVIDERS[tileMode];
+    tileLayerRef.current.setUrl(provider.url);
+
+    const tilePane = mapInstanceRef.current.getPanes().tilePane;
+    if (tileMode === 'dark') {
+      tilePane.classList.add('dark-osm-tiles');
+    } else {
+      tilePane.classList.remove('dark-osm-tiles');
+    }
+  }, [tileMode]);
+
+  // Jitter simulation only if user location is static, keeps marker alive
+  useEffect(() => {
+    const baseLat = userLocation?.lat || currentDriver?.current_lat || 19.4326;
+    const baseLng = userLocation?.lng || currentDriver?.current_lng || -99.1332;
+
+    const interval = setInterval(() => {
+      const deltaLat = Math.sin(Date.now() / 4000) * 0.00015;
+      const deltaLng = Math.cos(Date.now() / 4000) * 0.00015;
+      const newLat = baseLat + deltaLat;
+      const newLng = baseLng + deltaLng;
+
+      setSimulatedLat(newLat);
+      setSimulatedLng(newLng);
+
+      if (driverMarkerRef.current) {
+        driverMarkerRef.current.setLatLng([newLat, newLng]);
+      }
+
+      if (isFollowing && mapInstanceRef.current) {
+        mapInstanceRef.current.panTo([newLat, newLng], { animate: true, duration: 0.5 });
+      }
+    }, 2000);
+
+    return () => clearInterval(interval);
+  }, [userLocation, currentDriver, isFollowing]);
+
+  // Update Route Polyline & Destination/Pickup Markers when Active Trip changes
+  useEffect(() => {
+    if (!mapInstanceRef.current || !tripMarkersRef.current) return;
+
+    const tripMarkers = tripMarkersRef.current;
+    tripMarkers.clearLayers();
+
+    if (routePolylineRef.current) {
+      mapInstanceRef.current.removeLayer(routePolylineRef.current);
+      routePolylineRef.current = null;
+    }
+
+    if (!activeTrip) {
+      setRouteInfo(null);
+      return;
+    }
+
+    // Determine target coordinate (pickup if 'en_camino', destination if 'a_bordo')
+    const isHeadingToPickup = activeTrip.status === 'en_camino';
+    const targetCoords = isHeadingToPickup 
+      ? activeTrip.origin_coords 
+      : activeTrip.destination_coords || { lat: simulatedLat + 0.008, lng: simulatedLng + 0.008 };
+
+    // Add Target Pin on OpenStreetMap
+    const targetHtml = `
+      <div class="relative" style="transform: translate(-50%, -100%);">
+        <div class="px-2 py-1 rounded-lg bg-slate-900 border border-amber-400 text-[10px] font-black text-amber-400 whitespace-nowrap shadow-xl mb-1 text-center font-mono">
+          ${isHeadingToPickup ? 'RECOGER AQUÍ' : 'DESTINO'}
+        </div>
+        <div class="w-8 h-8 rounded-full ${isHeadingToPickup ? 'bg-amber-500' : 'bg-emerald-500'} border-2 border-white flex items-center justify-center shadow-2xl mx-auto animate-bounce">
+          <span class="text-xs text-slate-950 font-black">${isHeadingToPickup ? '🚕' : '🏁'}</span>
+        </div>
+      </div>
+    `;
+
+    const targetIcon = L.divIcon({
+      className: 'trip-target-pin',
+      html: targetHtml,
+      iconSize: [32, 50],
+      iconAnchor: [16, 50],
+    });
+
+    L.marker([targetCoords.lat, targetCoords.lng], { icon: targetIcon })
+      .addTo(tripMarkers);
+
+    // Fetch real route path with OSRM
+    fetchDrivingRouteOSM(simulatedLat, simulatedLng, targetCoords.lat, targetCoords.lng).then(info => {
+      setRouteInfo(info);
+
+      if (mapInstanceRef.current) {
+        const polyline = L.polyline(info.coordinates, {
+          color: isHeadingToPickup ? '#F59E0B' : '#10B981',
+          weight: 5,
+          opacity: 0.9,
+          lineJoin: 'round',
+        }).addTo(mapInstanceRef.current);
+
+        routePolylineRef.current = polyline;
+
+        // Auto fit bounds to see both vehicle and destination
+        const bounds = L.latLngBounds([
+          [simulatedLat, simulatedLng],
+          [targetCoords.lat, targetCoords.lng],
+        ]);
+        mapInstanceRef.current.fitBounds(bounds, { padding: [50, 50], maxZoom: 16 });
+      }
+    });
+  }, [activeTrip, simulatedLat, simulatedLng]);
+
+  const handleRecenter = async () => {
+    setIsFollowing(true);
+    if (!userLocation) {
+      await requestUserLocation();
+    }
+    if (mapInstanceRef.current) {
+      mapInstanceRef.current.flyTo([simulatedLat, simulatedLng], 16, { duration: 0.8 });
+    }
+  };
+
+  const handleZoomIn = () => mapInstanceRef.current?.zoomIn();
+  const handleZoomOut = () => mapInstanceRef.current?.zoomOut();
+
+  return (
+    <div className="relative w-full h-full min-h-[380px] bg-slate-950 overflow-hidden select-none">
+      {/* Real Leaflet OpenStreetMap Container */}
+      <div ref={mapContainerRef} className="w-full h-full min-h-[380px] z-10" />
+
+      {/* Floating GPS & Navigation HUD Overlay */}
+      <div className="absolute top-3 left-3 flex flex-col gap-2 z-20 pointer-events-none max-w-[260px]">
+        {/* Real GPS Geolocation Status */}
+        {locationPermission === 'granted' && userLocation ? (
+          <div className="flex items-center gap-1.5 bg-slate-900/90 backdrop-blur-md px-2.5 py-1.5 rounded-xl border border-emerald-500/50 text-[10px] font-bold text-slate-200 shadow-xl">
+            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+            <span className="truncate">GPS Real Activo (±{Math.round(userLocation.accuracy || 5)}m)</span>
+          </div>
+        ) : (
+          <button
+            onClick={() => requestUserLocation()}
+            className="pointer-events-auto flex items-center gap-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black px-3 py-1.5 rounded-xl text-[11px] shadow-2xl transition active:scale-95 animate-bounce"
+          >
+            <LocateFixed className="w-3.5 h-3.5" />
+            <span>📍 Activar Mi Posición GPS</span>
+          </button>
+        )}
+
+        {activeTrip && routeInfo && (
+          <div className="bg-slate-900/95 backdrop-blur-md p-3 rounded-2xl border border-amber-500/50 text-left shadow-2xl">
+            <div className="flex items-center gap-1.5 text-[10px] font-black text-amber-400 uppercase tracking-wider">
+              <Route className="w-3.5 h-3.5" />
+              <span>{activeTrip.status === 'en_camino' ? 'Rumbo al Origen' : 'En Trayecto'}</span>
+            </div>
+            <div className="text-xs font-black text-white truncate mt-0.5">
+              {activeTrip.status === 'en_camino' ? activeTrip.origin_address : activeTrip.destination_address || 'Destino acordado'}
+            </div>
+            <div className="flex items-center justify-between text-[11px] text-slate-300 font-mono mt-1 pt-1 border-t border-slate-800">
+              <span>Distancia: <b>{routeInfo.distanceKm} km</b></span>
+              <span className="text-amber-400 font-bold">ETA: ~{routeInfo.durationMinutes} min</span>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Map Control Buttons (Touch Friendly) */}
+      <div className="absolute top-3 right-3 flex flex-col gap-2 z-20">
+        <button
+          onClick={handleRecenter}
+          className={`min-w-[44px] min-h-[44px] p-2.5 rounded-xl border border-slate-800 shadow-lg flex items-center justify-center active:scale-90 transition ${
+            locationPermission === 'granted' ? 'bg-amber-400 text-slate-950 font-bold' : 'bg-slate-900/90 text-amber-400 hover:bg-slate-800'
+          }`}
+          title="Centrar en mi ubicación GPS real"
+          aria-label="Centrar mapa"
+        >
+          <LocateFixed className="w-5 h-5" />
+        </button>
+
+        <button
+          onClick={() => setTileMode(tileMode === 'dark' ? 'osm' : tileMode === 'osm' ? 'hot' : 'dark')}
+          className="min-w-[44px] min-h-[44px] p-2.5 bg-slate-900/90 hover:bg-slate-800 text-slate-200 rounded-xl border border-slate-800 shadow-lg flex items-center justify-center active:scale-90 transition"
+          title="Cambiar capa OSM (Oscuro/Estándar/Color)"
+        >
+          <Layers className="w-5 h-5 text-amber-400" />
+        </button>
+
+        <button
+          onClick={handleZoomIn}
+          className="min-w-[44px] min-h-[44px] p-2.5 bg-slate-900/90 hover:bg-slate-800 text-slate-200 rounded-xl border border-slate-800 shadow-lg flex items-center justify-center active:scale-90 transition"
+          title="Acercar"
+          aria-label="Acercar mapa"
+        >
+          <Plus className="w-5 h-5" />
+        </button>
+        <button
+          onClick={handleZoomOut}
+          className="min-w-[44px] min-h-[44px] p-2.5 bg-slate-900/90 hover:bg-slate-800 text-slate-200 rounded-xl border border-slate-800 shadow-lg flex items-center justify-center active:scale-90 transition"
+          title="Alejar"
+          aria-label="Alejar mapa"
+        >
+          <Minus className="w-5 h-5" />
+        </button>
+      </div>
+
+      {/* Bottom Safe Zone Gradient */}
+      <div className="absolute bottom-0 inset-x-0 h-10 bg-gradient-to-t from-slate-950 to-transparent pointer-events-none z-20" />
+    </div>
+  );
+};
