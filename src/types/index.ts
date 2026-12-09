@@ -1,4 +1,16 @@
-export type UserRole = 'driver' | 'operator' | 'admin';
+export type UserRole = 'driver' | 'operator' | 'admin' | 'superadmin';
+
+export interface Branch {
+  id: string;
+  name: string; // e.g. "Xalapa", "Veracruz", "Puebla"
+  state: string;
+  code: string; // e.g. "XAL", "VER", "PUE"
+  address: string;
+  phone: string;
+  center_lat: number;
+  center_lng: number;
+  is_active: boolean;
+}
 
 export type DriverOperationalStatus = 
   | 'libre'        // Verde: Available / Free
@@ -36,6 +48,7 @@ export interface Driver {
   email?: string;
   pin?: string;
   eco_number: string; // e.g. "01", "14", "27"
+  branch_id?: string; // e.g. "branch-xalapa", "branch-veracruz", "branch-puebla"
   license_number: string;
   license_expiry: string;
   address: string;
@@ -65,6 +78,7 @@ export interface Vehicle {
   insurance_company: string;
   insurance_policy: string;
   insurance_expiry: string;
+  branch_id?: string;
   status: 'active' | 'maintenance' | 'inactive';
   assigned_driver_id?: string;
   assigned_driver_name?: string;
@@ -76,7 +90,9 @@ export interface Operator {
   full_name: string;
   birth_date: string;
   phone: string;
-  shift: 'Matutino' | 'Vespertino' | 'Nocturno';
+  shift: 'Matutino' | 'Vespertino' | 'Nocturno' | 'Personalizado';
+  shift_custom_hours?: string; // e.g. "08:00 - 18:00"
+  branch_id?: string;
   notes?: string;
   is_active: boolean;
   total_dispatches: number;
@@ -93,6 +109,7 @@ export interface Service {
   destination_address?: string;
   destination_coords?: { lat: number; lng: number };
   zone: string;
+  branch_id?: string;
   status: ServiceStatus;
   driver_id?: string;
   driver_name?: string;
@@ -107,6 +124,7 @@ export interface Service {
   claimed_by_driver_id?: string; // Apartado por conductor
   notes?: string;
   payment_method: 'Efectivo' | 'Transferencia' | 'Tarjeta';
+  route_breadcrumbs?: Array<{ lat: number; lng: number; time?: string }>;
   created_at: string;
   assigned_at?: string;
   picked_up_at?: string;

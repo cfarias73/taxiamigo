@@ -17,7 +17,8 @@ export const OperatorModal: React.FC<OperatorModalProps> = ({
 }) => {
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
-  const [shift, setShift] = useState<'Matutino' | 'Vespertino' | 'Nocturno'>('Matutino');
+  const [shift, setShift] = useState<'Matutino' | 'Vespertino' | 'Nocturno' | 'Personalizado'>('Matutino');
+  const [shiftCustomHours, setShiftCustomHours] = useState('08:00 - 18:00');
   const [birthDate, setBirthDate] = useState('1994-06-15');
   const [notes, setNotes] = useState('');
   const [isActive, setIsActive] = useState<boolean>(true);
@@ -26,7 +27,8 @@ export const OperatorModal: React.FC<OperatorModalProps> = ({
     if (operatorToEdit) {
       setFullName(operatorToEdit.full_name);
       setPhone(operatorToEdit.phone);
-      setShift(operatorToEdit.shift);
+      setShift(operatorToEdit.shift || 'Matutino');
+      setShiftCustomHours(operatorToEdit.shift_custom_hours || '08:00 - 18:00');
       setBirthDate(operatorToEdit.birth_date || '1994-06-15');
       setNotes(operatorToEdit.notes || '');
       setIsActive(operatorToEdit.is_active);
@@ -34,6 +36,7 @@ export const OperatorModal: React.FC<OperatorModalProps> = ({
       setFullName('');
       setPhone('55 ');
       setShift('Matutino');
+      setShiftCustomHours('08:00 - 18:00');
       setBirthDate('1995-05-15');
       setNotes('Operador de cabina de radio despacho');
       setIsActive(true);
@@ -53,6 +56,7 @@ export const OperatorModal: React.FC<OperatorModalProps> = ({
       full_name: fullName.trim(),
       phone: phone.trim(),
       shift,
+      shift_custom_hours: shift === 'Personalizado' ? shiftCustomHours.trim() : undefined,
       birth_date: birthDate,
       notes: notes.trim(),
       is_active: isActive,
@@ -134,9 +138,31 @@ export const OperatorModal: React.FC<OperatorModalProps> = ({
                 <option value="Matutino">🌅 Matutino (06:00 - 14:00)</option>
                 <option value="Vespertino">🌇 Vespertino (14:00 - 22:00)</option>
                 <option value="Nocturno">🌙 Nocturno (22:00 - 06:00)</option>
+                <option value="Personalizado">⏱️ Personalizado (Definir horario)</option>
               </select>
             </div>
           </div>
+
+          {/* Horario Personalizado (Editable) */}
+          {shift === 'Personalizado' && (
+            <div className="p-3 bg-blue-950/30 border border-blue-500/30 rounded-2xl animate-in fade-in">
+              <label className="text-xs font-bold text-blue-300 block mb-1 flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5 text-blue-400" />
+                <span>Horario Específico de Turno *</span>
+              </label>
+              <input
+                type="text"
+                required
+                value={shiftCustomHours}
+                onChange={e => setShiftCustomHours(e.target.value)}
+                placeholder="Ej. 08:00 - 18:00 o 24x24 hrs"
+                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white placeholder-slate-600 focus:border-blue-400 focus:outline-none"
+              />
+              <span className="text-[10px] text-slate-400 mt-1 block">
+                Define las horas de entrada y salida o guardias especiales para este operador.
+              </span>
+            </div>
+          )}
 
           {/* Notas */}
           <div>

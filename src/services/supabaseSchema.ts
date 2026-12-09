@@ -81,22 +81,32 @@ create table if not exists public.drivers (
 );
 
 -- Asegurar columnas si la tabla ya existía previamente
+alter table public.drivers add column if not exists profile_id text;
 alter table public.drivers add column if not exists pin text default '1234';
 alter table public.drivers add column if not exists email text;
+alter table public.drivers add column if not exists branch_id text default 'suc-xalapa';
+alter table public.drivers add column if not exists license_number text default 'LIC-TX-00000';
+alter table public.drivers add column if not exists license_expiry text default '2028-12-31';
+alter table public.drivers add column if not exists address text default 'Base Central';
 alter table public.drivers add column if not exists balance_days integer default 15;
-alter table public.drivers add column if not exists balance_expiry_date date;
+alter table public.drivers add column if not exists balance_expiry_date text default '2028-12-31';
+alter table public.drivers add column if not exists heading double precision default 0;
+alter table public.drivers add column if not exists rating double precision default 5.0;
+alter table public.drivers add column if not exists total_trips integer default 0;
+alter table public.drivers add column if not exists today_earnings numeric(10,2) default 0;
 alter table public.drivers add column if not exists is_locked boolean default false;
 alter table public.drivers add column if not exists vehicle_info text;
 alter table public.drivers add column if not exists vehicle_id text;
 
 alter table public.drivers enable row level security;
 drop policy if exists "Conductores acceso completo autenticados" on public.drivers;
-create policy "Conductores acceso completo autenticados" on public.drivers for all using (true);
+create policy "Conductores acceso completo autenticados" on public.drivers for all using (true) with check (true);
 
 -- 5. TABLA DE VEHÍCULOS
 create table if not exists public.vehicles (
   id text primary key,
   eco_number text unique not null,
+  branch_id text default 'suc-xalapa',
   brand text not null,
   model text not null,
   year integer not null,
@@ -106,14 +116,16 @@ create table if not exists public.vehicles (
   created_at timestamp with time zone default timezone('utc'::text, now()) not null
 );
 
+alter table public.vehicles add column if not exists branch_id text default 'suc-xalapa';
 alter table public.vehicles enable row level security;
 drop policy if exists "Vehiculos acceso completo" on public.vehicles;
-create policy "Vehiculos acceso completo" on public.vehicles for all using (true);
+create policy "Vehiculos acceso completo" on public.vehicles for all using (true) with check (true);
 
 -- 6. TABLA DE SERVICIOS
 create table if not exists public.services (
   id text primary key,
   folio text unique not null,
+  branch_id text default 'suc-xalapa',
   client_name text not null,
   client_phone text not null,
   origin_address text not null,
@@ -128,18 +140,36 @@ create table if not exists public.services (
   driver_id text,
   driver_name text,
   driver_eco text,
+  vehicle_plates text,
   fare_estimated numeric(10,2) default 50,
+  fare_final numeric(10,2),
   payment_method text default 'Efectivo',
+  operator_id text,
+  operator_name text,
   notes text,
   requires_ac boolean default false,
   is_scheduled boolean default false,
   scheduled_datetime timestamp with time zone,
+  route_breadcrumbs jsonb,
+  assigned_at timestamp with time zone,
+  completed_at timestamp with time zone,
+  cancelled_reason text,
   created_at timestamp with time zone default timezone('utc'::text, now()) not null
 );
 
+alter table public.services add column if not exists branch_id text default 'suc-xalapa';
+alter table public.services add column if not exists vehicle_plates text;
+alter table public.services add column if not exists fare_final numeric(10,2);
+alter table public.services add column if not exists operator_id text;
+alter table public.services add column if not exists operator_name text;
+alter table public.services add column if not exists route_breadcrumbs jsonb;
+alter table public.services add column if not exists assigned_at timestamp with time zone;
+alter table public.services add column if not exists completed_at timestamp with time zone;
+alter table public.services add column if not exists cancelled_reason text;
+
 alter table public.services enable row level security;
 drop policy if exists "Servicios acceso completo" on public.services;
-create policy "Servicios acceso completo" on public.services for all using (true);
+create policy "Servicios acceso completo" on public.services for all using (true) with check (true);
 
 -- 7. TABLA DE HISTORIAL DE RECARGAS DE SALDO
 create table if not exists public.balance_logs (
@@ -148,6 +178,8 @@ create table if not exists public.balance_logs (
   driver_name text not null,
   driver_eco text not null,
   days_added integer not null,
+  previous_balance integer default 0,
+  new_balance integer default 15,
   amount_paid numeric(10,2) not null,
   operator_id text,
   operator_name text not null,
@@ -156,9 +188,11 @@ create table if not exists public.balance_logs (
   created_at timestamp with time zone default timezone('utc'::text, now()) not null
 );
 
+alter table public.balance_logs add column if not exists previous_balance integer default 0;
+alter table public.balance_logs add column if not exists new_balance integer default 15;
 alter table public.balance_logs enable row level security;
 drop policy if exists "Balance logs acceso completo" on public.balance_logs;
-create policy "Balance logs acceso completo" on public.balance_logs for all using (true);
+create policy "Balance logs acceso completo" on public.balance_logs for all using (true) with check (true);
 
 -- 8. TABLA DE ALERTAS SOS
 create table if not exists public.emergency_alerts (
@@ -166,6 +200,8 @@ create table if not exists public.emergency_alerts (
   driver_id text not null,
   driver_name text not null,
   eco_number text not null,
+  driver_phone text,
+  vehicle_info text,
   lat double precision not null,
   lng double precision not null,
   location_name text,
@@ -176,15 +212,20 @@ create table if not exists public.emergency_alerts (
   notes text
 );
 
+alter table public.emergency_alerts add column if not exists driver_phone text;
+alter table public.emergency_alerts add column if not exists vehicle_info text;
 alter table public.emergency_alerts enable row level security;
 drop policy if exists "Emergencias acceso completo" on public.emergency_alerts;
-create policy "Emergencias acceso completo" on public.emergency_alerts for all using (true);
+create policy "Emergencias acceso completo" on public.emergency_alerts for all using (true) with check (true);
 
 -- 9. TABLA DE MENSAJES DE RADIO
 create table if not exists public.internal_messages (
   id text primary key,
   sender_name text not null,
   recipient text not null default 'all',
+  recipient_type text default 'all',
+  recipient_id text,
+  recipient_name text,
   subject text not null,
   body text not null,
   is_urgent boolean default false,
@@ -192,9 +233,12 @@ create table if not exists public.internal_messages (
   created_at timestamp with time zone default timezone('utc'::text, now()) not null
 );
 
+alter table public.internal_messages add column if not exists recipient_type text default 'all';
+alter table public.internal_messages add column if not exists recipient_id text;
+alter table public.internal_messages add column if not exists recipient_name text;
 alter table public.internal_messages enable row level security;
 drop policy if exists "Mensajes acceso completo" on public.internal_messages;
-create policy "Mensajes acceso completo" on public.internal_messages for all using (true);
+create policy "Mensajes acceso completo" on public.internal_messages for all using (true) with check (true);
 
 -- 10. SUSCRIPCIÓN SEGURA A REALTIME (Sin errores de duplicado)
 do $$

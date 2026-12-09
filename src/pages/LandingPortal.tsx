@@ -112,10 +112,22 @@ export const LandingPortal: React.FC = () => {
   const handleCheckBalance = (e: React.FormEvent) => {
     e.preventDefault();
     if (!balanceEcoInput.trim()) return;
-    const clean = balanceEcoInput.trim().replace(/^0+/, '');
-    const found = drivers.find(
-      d => d.eco_number.replace(/^0+/, '') === clean || d.eco_number === balanceEcoInput.trim()
-    );
+    const raw = balanceEcoInput.trim().toLowerCase();
+    const clean = raw.replace(/^eco[-\s]?|^unidad[-\s]?|^#/, '').trim();
+    const cleanNum = clean.replace(/^0+/, '');
+
+    const found = drivers.find(d => {
+      const dEco = d.eco_number.toLowerCase().trim();
+      const dEcoClean = dEco.replace(/^0+/, '');
+      return (
+        dEco === clean || 
+        dEcoClean === cleanNum || 
+        dEco === raw ||
+        d.id.toLowerCase() === raw ||
+        d.phone.replace(/[^0-9]/g, '') === raw.replace(/[^0-9]/g, '')
+      );
+    });
+
     if (found) {
       setBalanceResult({
         found: true,
@@ -123,7 +135,7 @@ export const LandingPortal: React.FC = () => {
         eco: found.eco_number,
         days: found.balance_days,
         expiry: found.balance_expiry_date,
-        isLocked: found.is_locked,
+        isLocked: found.is_locked || found.balance_days <= 0,
       });
     } else {
       setBalanceResult({ found: false });
@@ -535,7 +547,16 @@ export const LandingPortal: React.FC = () => {
             <span>© {new Date().getFullYear()} Taxi Amigo • Plataforma Integral de Despacho Satelital</span>
           </div>
 
-          <div className="flex items-center gap-6">
+          <div className="flex flex-wrap items-center gap-6">
+            <a
+              href="/informe-alpha.html"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-amber-400 hover:text-amber-300 font-bold transition flex items-center gap-1"
+              title="Abrir informe ejecutivo para el cliente o exportar a PDF"
+            >
+              <span>📄 Informe Alpha (PDF)</span>
+            </a>
             <button
               onClick={() => setIsBalanceModalOpen(true)}
               className="text-slate-400 hover:text-amber-400 transition"
@@ -758,30 +779,82 @@ export const LandingPortal: React.FC = () => {
             </form>
 
             {balanceResult && (
-              <div className="mt-4 p-4 rounded-xl bg-slate-950 border border-slate-800">
+              <div className="mt-4">
                 {balanceResult.found ? (
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="font-mono text-xs font-bold text-amber-400">ECO {balanceResult.eco}</span>
-                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${
-                        balanceResult.isLocked || (balanceResult.days ?? 0) <= 0
-                          ? 'bg-red-950 text-red-400 border border-red-800'
-                          : 'bg-emerald-950 text-emerald-400 border border-emerald-800'
-                      }`}>
-                        {balanceResult.isLocked || (balanceResult.days ?? 0) <= 0 ? 'BLOQUEADO' : 'ACTIVO'}
-                      </span>
+                  balanceResult.isLocked || (balanceResult.days ?? 0) <= 0 ? (
+                    /* RED WARNING SCREEN FOR UNIDAD BLOQUEADA POR SALDO VENCIDO */
+                    <div className="p-4 rounded-2xl bg-gradient-to-b from-red-950 via-slate-900 to-red-950 border-2 border-red-500 shadow-2xl shadow-red-500/20 text-left animate-in fade-in">
+                      <div className="flex items-center gap-2.5 pb-2.5 border-b border-red-500/40 mb-3">
+                        <div className="w-9 h-9 rounded-xl bg-red-600 text-white flex items-center justify-center font-black animate-pulse shadow">
+                          🛑
+                        </div>
+                        <div>
+                          <h4 className="text-xs font-black text-red-400 uppercase tracking-wider">
+                            UNIDAD BLOQUEADA POR SALDO VENCIDO
+                          </h4>
+                          <span className="text-[10px] text-red-200 font-mono">
+                            Eco-{balanceResult.eco} • {balanceResult.name}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="bg-red-950/70 p-3 rounded-xl border border-red-800/80 mb-3 text-center">
+                        <span className="text-4xl font-black font-mono text-red-400 block tracking-tight">
+                          0 DÍAS
+                        </span>
+                        <span className="text-[10px] uppercase font-bold text-red-300">
+                          Saldo Operativo Agotado
+                        </span>
+                      </div>
+
+                      <p className="text-xs text-red-100 font-medium leading-relaxed mb-3">
+                        Esta unidad ha sido suspendida automáticamente de la recepción de viajes satelitales y radio de Central por saldo vencido.
+                      </p>
+
+                      <div className="p-2.5 rounded-xl bg-slate-950 border border-red-900/60 text-[11px] text-slate-300 space-y-1 mb-3">
+                        <p className="font-bold text-amber-400">¿Cómo reactivar la unidad?</p>
+                        <p>Acuda a la Central de Taxi Amigo o contacte a su administrador para registrar una recarga de saldo.</p>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsBalanceModalOpen(false);
+                          setEnvironment('admin');
+                        }}
+                        className="w-full py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white font-black text-xs uppercase tracking-wider transition shadow-lg shadow-red-600/30"
+                      >
+                        Ir a Módulo de Recargas (Admin)
+                      </button>
                     </div>
-                    <p className="text-xs text-slate-200 font-semibold">{balanceResult.name}</p>
-                    <div className="flex items-baseline gap-2">
-                      <span className="text-3xl font-black font-mono text-white">{balanceResult.days}</span>
-                      <span className="text-xs text-slate-400">días disponibles</span>
+                  ) : (
+                    /* ACTIVE UNIT CARD */
+                    <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 text-left space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="font-mono text-xs font-bold text-amber-400">ECO {balanceResult.eco}</span>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-800">
+                          ACTIVO
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-200 font-semibold">{balanceResult.name}</p>
+                      <div className="flex items-baseline gap-2">
+                        <span className="text-3xl font-black font-mono text-white">{balanceResult.days}</span>
+                        <span className="text-xs text-slate-400">días disponibles</span>
+                      </div>
+                      <p className="text-[11px] text-slate-500">
+                        Vence: <span className="font-mono text-slate-300">{balanceResult.expiry}</span>
+                      </p>
                     </div>
-                    <p className="text-[11px] text-slate-500">
-                      Vence: <span className="font-mono text-slate-300">{balanceResult.expiry}</span>
+                  )
+                ) : (
+                  <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-center">
+                    <p className="text-xs text-red-400 font-semibold">
+                      No se encontró ninguna unidad con el Eco o número ingresado.
+                    </p>
+                    <p className="text-[10px] text-slate-500 mt-1">
+                      Verifique que el número coincida (ej. 14, 07, 01).
                     </p>
                   </div>
-                ) : (
-                  <p className="text-xs text-red-400 text-center">No se encontró ninguna unidad con el número ingresado.</p>
                 )}
               </div>
             )}

@@ -14,7 +14,9 @@ import {
   ExternalLink,
   Radio,
   Navigation,
-  LocateFixed
+  LocateFixed,
+  MessageSquare,
+  Send
 } from 'lucide-react';
 import { useTaxi } from '../../context/TaxiContext';
 import { Driver, DriverOperationalStatus } from '../../types';
@@ -24,7 +26,7 @@ export const FleetMap: React.FC<{
   onSelectDriver?: (driver: Driver) => void;
   selectedDriverId?: string | null;
 }> = ({ onSelectDriver, selectedDriverId }) => {
-  const { drivers, services, userLocation, locationPermission, requestUserLocation } = useTaxi();
+  const { drivers, services, userLocation, locationPermission, requestUserLocation, sendInternalMessage } = useTaxi();
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
@@ -38,6 +40,11 @@ export const FleetMap: React.FC<{
   const [searchResults, setSearchResults] = useState<GeocodingResult[]>([]);
   const [isSearching, setIsSearching] = useState<boolean>(false);
   const [searchMarker, setSearchMarker] = useState<L.Marker | null>(null);
+
+  // Individual Direct Message Modal State
+  const [directMsgDriver, setDirectMsgDriver] = useState<Driver | null>(null);
+  const [directMsgText, setDirectMsgText] = useState<string>('');
+  const [directMsgUrgent, setDirectMsgUrgent] = useState<boolean>(false);
 
   // Status helper colors
   const getStatusColor = (status: DriverOperationalStatus) => {
@@ -183,9 +190,10 @@ export const FleetMap: React.FC<{
 
       const marker = L.marker([driver.current_lat, driver.current_lng], { icon: driverIcon });
 
-      // Popup Content
+      // Popup Content with direct message button inside the white bubble
+      const msgBtnId = `popup-msg-btn-${driver.id}`;
       const popupHtml = `
-        <div class="text-slate-900 font-sans p-1 text-xs min-w-[180px]">
+        <div class="text-slate-900 font-sans p-1 text-xs min-w-[195px]">
           <div class="flex items-center justify-between font-black border-b pb-1 mb-1">
             <span class="text-amber-600 font-bold">Unidad Eco-${driver.eco_number}</span>
             <span class="text-[10px] px-1.5 py-0.5 rounded font-mono font-bold" style="background-color: ${statusColor}20; color: ${statusColor};">
@@ -196,10 +204,29 @@ export const FleetMap: React.FC<{
           <div class="text-[11px] text-slate-500 mt-0.5">${driver.vehicle_info || 'Vehículo Taxi'}</div>
           <div class="text-[11px] text-slate-600 font-mono mt-1">Saldo: <b>${driver.balance_days} días</b></div>
           <div class="text-[10px] text-slate-400 mt-1">📞 ${driver.phone}</div>
+          <button
+            id="${msgBtnId}"
+            type="button"
+            style="margin-top:8px; width:100%; background:#2563EB; color:#ffffff; font-weight:800; font-size:11px; padding:6px 10px; border-radius:8px; border:none; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:5px; box-shadow:0 2px 6px rgba(37,99,235,0.35);"
+          >
+            💬 Enviar Mensaje a Chofer
+          </button>
         </div>
       `;
 
       marker.bindPopup(popupHtml, { closeButton: false, offset: [0, -10] });
+
+      marker.on('popupopen', () => {
+        const btn = document.getElementById(msgBtnId);
+        if (btn) {
+          btn.onclick = (ev) => {
+            ev.stopPropagation();
+            setDirectMsgDriver(driver);
+            setDirectMsgText('');
+            setDirectMsgUrgent(false);
+          };
+        }
+      });
 
       marker.on('click', () => {
         setActiveUnitDetail(driver);
@@ -512,6 +539,19 @@ export const FleetMap: React.FC<{
 
               <button
                 onClick={() => {
+                  setDirectMsgDriver(activeUnitDetail);
+                  setDirectMsgText('');
+                  setDirectMsgUrgent(false);
+                }}
+                className="px-3 py-2 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs rounded-xl shadow flex items-center gap-1.5 transition"
+                title="Transmitir mensaje privado a esta unidad"
+              >
+                <MessageSquare className="w-3.5 h-3.5" />
+                <span>Mensaje a Chofer</span>
+              </button>
+
+              <button
+                onClick={() => {
                   if (mapInstanceRef.current) {
                     mapInstanceRef.current.flyTo([activeUnitDetail.current_lat, activeUnitDetail.current_lng], 16, { duration: 0.8 });
                   }
@@ -522,6 +562,95 @@ export const FleetMap: React.FC<{
                 <span>Enfocar</span>
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: MENSAJE INDIVIDUAL DIRECTO A CHOFER */}
+      {directMsgDriver && (
+        <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in">
+          <div className="w-full max-w-md bg-slate-900 border border-blue-500/50 rounded-3xl p-5 shadow-2xl text-left">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-800 mb-3">
+              <div className="flex items-center gap-2">
+                <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center font-black">
+                  <Radio className="w-4 h-4 animate-pulse" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-black text-white">Mensaje Directo a Cabina</h3>
+                  <p className="text-[10px] text-slate-400">
+                    Transmisión exclusiva para la unidad <strong className="text-amber-400">Eco-{directMsgDriver.eco_number}</strong>
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setDirectMsgDriver(null)}
+                className="p-1.5 rounded-lg bg-slate-800 text-slate-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="bg-slate-950 p-3 rounded-2xl border border-slate-800 mb-3 flex items-center justify-between">
+              <div>
+                <span className="text-xs font-bold text-white block">{directMsgDriver.full_name}</span>
+                <span className="text-[10px] text-slate-400 font-mono">🚗 {directMsgDriver.vehicle_info || 'Taxi'}</span>
+              </div>
+              <span className="font-mono text-xs font-black px-2 py-0.5 rounded bg-amber-400 text-slate-950">
+                Eco-{directMsgDriver.eco_number}
+              </span>
+            </div>
+
+            <form
+              onSubmit={e => {
+                e.preventDefault();
+                if (!directMsgText.trim()) return;
+
+                sendInternalMessage({
+                  recipient_type: 'driver',
+                  recipient_id: directMsgDriver.id,
+                  subject: `Aviso Personal de Central a Eco-${directMsgDriver.eco_number}`,
+                  message: directMsgText.trim(),
+                  is_urgent: directMsgUrgent,
+                });
+
+                alert(`Mensaje enviado con éxito a ${directMsgDriver.full_name} (Eco-${directMsgDriver.eco_number}).`);
+                setDirectMsgDriver(null);
+                setDirectMsgText('');
+              }}
+              className="space-y-3"
+            >
+              <div>
+                <label className="text-xs font-bold text-slate-300 block mb-1">
+                  Texto del Mensaje:
+                </label>
+                <textarea
+                  required
+                  rows={3}
+                  value={directMsgText}
+                  onChange={e => setDirectMsgText(e.target.value)}
+                  placeholder="Ej. Dirígete a la base para cambio de turno o reporte de pasajero..."
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-blue-400 resize-none"
+                />
+              </div>
+
+              <label className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-950 border border-slate-800 cursor-pointer hover:border-slate-700">
+                <input
+                  type="checkbox"
+                  checked={directMsgUrgent}
+                  onChange={e => setDirectMsgUrgent(e.target.checked)}
+                  className="w-4 h-4 rounded text-red-500 bg-slate-900 border-slate-700"
+                />
+                <span className="text-xs font-bold text-red-400">Marcar como Mensaje Urgente / Prioritario</span>
+              </label>
+
+              <button
+                type="submit"
+                className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-black text-xs uppercase tracking-wider transition flex items-center justify-center gap-1.5 shadow-lg shadow-blue-600/20"
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>Transmitir Mensaje Privado</span>
+              </button>
+            </form>
           </div>
         </div>
       )}

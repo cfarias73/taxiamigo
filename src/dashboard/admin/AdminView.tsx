@@ -16,15 +16,19 @@ import {
   X, 
   FileSpreadsheet,
   AlertCircle,
-  UserPlus
+  UserPlus,
+  Map,
+  Navigation,
+  Building2
 } from 'lucide-react';
 import { useTaxi } from '../../context/TaxiContext';
-import { Driver, Vehicle, Operator, DriverBalanceLog } from '../../types';
+import { Driver, Vehicle, Operator, DriverBalanceLog, Service } from '../../types';
 import { DriverModal } from './components/DriverModal';
 import { VehicleModal } from './components/VehicleModal';
 import { OperatorModal } from './components/OperatorModal';
 import { LinkVehicleModal } from './components/LinkVehicleModal';
 import { DriverVehicleInfoBanner } from './components/DriverVehicleInfoBanner';
+import { ServiceRouteModal } from './components/ServiceRouteModal';
 
 export const AdminView: React.FC = () => {
   const { 
@@ -44,7 +48,11 @@ export const AdminView: React.FC = () => {
     createOperator,
     updateOperator,
     deleteOperator,
-    linkDriverAndVehicle
+    linkDriverAndVehicle,
+    branches,
+    activeBranchId,
+    setActiveBranchId,
+    activeBranch
   } = useTaxi();
 
   const [activeTab, setActiveTab] = useState<'conductores' | 'vehiculos' | 'operadores' | 'saldos' | 'historial'>('conductores');
@@ -63,21 +71,30 @@ export const AdminView: React.FC = () => {
   const [isLinkModalOpen, setIsLinkModalOpen] = useState(false);
   const [linkDriver, setLinkDriver] = useState<Driver | null>(null);
 
+  // Route map modal state
+  const [selectedRouteService, setSelectedRouteService] = useState<Service | null>(null);
+
   // Balance Recharge Modal State
   const [rechargeModalDriver, setRechargeModalDriver] = useState<Driver | null>(null);
   const [rechargeDays, setRechargeDays] = useState<number>(15);
   const [rechargeAmount, setRechargeAmount] = useState<number>(300);
   const [rechargeNotes, setRechargeNotes] = useState<string>('Pago semanal en efectivo');
 
-  // Filter handlers
-  const filteredDrivers = drivers.filter(d => 
+  // Branch filtered base lists (Master Profile / Perfil Maestro)
+  const branchDrivers = drivers.filter(d => activeBranchId === 'all' || !d.branch_id || d.branch_id === activeBranchId);
+  const branchVehicles = vehicles.filter(v => activeBranchId === 'all' || !v.branch_id || v.branch_id === activeBranchId);
+  const branchOperators = operators.filter(op => activeBranchId === 'all' || !op.branch_id || op.branch_id === activeBranchId);
+  const branchServices = services.filter(s => activeBranchId === 'all' || !s.branch_id || s.branch_id === activeBranchId);
+
+  // Search filtered handlers
+  const filteredDrivers = branchDrivers.filter(d => 
     d.full_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
     d.eco_number.includes(searchTerm) ||
     d.phone.includes(searchTerm) ||
     (d.vehicle_info && d.vehicle_info.toLowerCase().includes(searchTerm.toLowerCase()))
   );
 
-  const filteredVehicles = vehicles.filter(v =>
+  const filteredVehicles = branchVehicles.filter(v =>
     v.eco_number.includes(searchTerm) ||
     v.brand.toLowerCase().includes(searchTerm.toLowerCase()) ||
     v.model.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -85,13 +102,13 @@ export const AdminView: React.FC = () => {
     (v.assigned_driver_name && v.assigned_driver_name.toLowerCase().includes(searchTerm.toLowerCase()))
   );
 
-  const filteredOperators = operators.filter(op =>
+  const filteredOperators = branchOperators.filter(op =>
     op.full_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
     op.phone.includes(searchTerm) ||
     op.shift.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
-  const filteredServices = services.filter(s =>
+  const filteredServices = branchServices.filter(s =>
     s.folio.toLowerCase().includes(searchTerm.toLowerCase()) ||
     s.client_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
     (s.driver_eco && s.driver_eco.includes(searchTerm))
@@ -225,16 +242,35 @@ export const AdminView: React.FC = () => {
           </div>
         </div>
 
-        {/* Global Search Bar */}
-        <div className="relative w-full md:w-72">
-          <input
-            type="text"
-            value={searchTerm}
-            onChange={e => setSearchTerm(e.target.value)}
-            placeholder="Buscar por Eco, nombre o placas..."
-            className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-9 pr-3 py-2 text-xs text-white focus:outline-none focus:border-amber-400"
-          />
-          <Search className="w-4 h-4 text-slate-500 absolute left-3 top-2.5" />
+        <div className="flex flex-wrap items-center gap-3">
+          {/* Branch Selector (Master Profile / Multi-Sucursal) */}
+          <div className="flex items-center gap-1.5 bg-slate-950 px-3 py-2 rounded-xl border border-slate-800">
+            <Building2 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <select
+              value={activeBranchId}
+              onChange={e => setActiveBranchId(e.target.value)}
+              className="bg-transparent text-xs text-amber-400 font-bold focus:outline-none cursor-pointer"
+            >
+              <option value="all" className="bg-slate-900 text-white">🌐 Perfil Maestro (Todas)</option>
+              {branches.map(b => (
+                <option key={b.id} value={b.id} className="bg-slate-900 text-white">
+                  📍 {b.name} ({b.code})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Global Search Bar */}
+          <div className="relative w-full md:w-64">
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={e => setSearchTerm(e.target.value)}
+              placeholder="Buscar por Eco, nombre o placas..."
+              className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-9 pr-3 py-2 text-xs text-white focus:outline-none focus:border-amber-400"
+            />
+            <Search className="w-4 h-4 text-slate-500 absolute left-3 top-2.5" />
+          </div>
         </div>
       </div>
 
@@ -606,6 +642,11 @@ export const AdminView: React.FC = () => {
                       <span className="bg-blue-950 text-blue-400 px-2 py-0.5 rounded-full border border-blue-800 text-[10px] font-bold">
                         Turno {op.shift}
                       </span>
+                      {op.shift === 'Personalizado' && op.shift_custom_hours && (
+                        <span className="block text-[10px] font-mono text-slate-400 mt-0.5">
+                          {op.shift_custom_hours}
+                        </span>
+                      )}
                     </td>
                     <td className="p-3 font-mono">{op.phone}</td>
                     <td className="p-3 text-slate-400 text-[11px] truncate max-w-[180px]">{op.notes || '—'}</td>
@@ -731,7 +772,8 @@ export const AdminView: React.FC = () => {
                   <th className="p-3">Destino</th>
                   <th className="p-3">Unidad</th>
                   <th className="p-3">Estatus</th>
-                  <th className="p-3 rounded-r-xl text-right">Tarifa</th>
+                  <th className="p-3 text-right">Tarifa</th>
+                  <th className="p-3 rounded-r-xl text-center">Ruta Satelital</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800">
@@ -754,6 +796,16 @@ export const AdminView: React.FC = () => {
                     <td className="p-3 text-right font-mono font-bold text-emerald-400">
                       ${s.fare_final || s.fare_estimated} MXN
                     </td>
+                    <td className="p-3 text-center">
+                      <button
+                        onClick={() => setSelectedRouteService(s)}
+                        className="px-2.5 py-1.5 rounded-lg bg-amber-400/10 hover:bg-amber-400/20 text-amber-400 border border-amber-400/30 text-xs font-bold transition flex items-center justify-center gap-1 mx-auto"
+                        title="Ver trayecto recorrido en mapa"
+                      >
+                        <Map className="w-3.5 h-3.5" />
+                        <span>Ver Ruta</span>
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -761,6 +813,13 @@ export const AdminView: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* MODAL 0: VISUALIZADOR DE RUTA RECORRIDA */}
+      <ServiceRouteModal
+        isOpen={!!selectedRouteService}
+        onClose={() => setSelectedRouteService(null)}
+        service={selectedRouteService}
+      />
 
       {/* MODAL 1: CONDUCTOR (CREAR / EDITAR) */}
       <DriverModal

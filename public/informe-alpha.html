@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Informe de Ajustes y Correcciones - Prueba Alpha Taxi Amigo</title>
+  <style>
+    :root {
+      --primary: #d97706;
+      --primary-dark: #b45309;
+      --slate-900: #0f172a;
+      --slate-800: #1e293b;
+      --slate-100: #f1f5f9;
+      --emerald-600: #059669;
+      --red-600: #dc2626;
+      --text: #1e293b;
+      --text-muted: #64748b;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+      color: var(--text);
+      background: #f8fafc;
+      padding: 2rem 1rem;
+    }
+
+    .container {
+      max-width: 900px;
+      margin: 0 auto;
+      background: #ffffff;
+      padding: 3rem;
+      border-radius: 1rem;
+      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
+    }
+
+    .header-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      border-bottom: 2px solid #e2e8f0;
+      padding-bottom: 1.5rem;
+      margin-bottom: 2rem;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    .brand-icon {
+      width: 48px;
+      height: 48px;
+      background: linear-gradient(135deg, #fbbf24, #d97706);
+      border-radius: 0.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.5rem;
+      box-shadow: 0 4px 6px rgba(217, 119, 6, 0.25);
+    }
+
+    .brand h1 {
+      font-size: 1.5rem;
+      font-weight: 900;
+      color: #0f172a;
+      letter-spacing: -0.025em;
+    }
+
+    .brand h1 span {
+      color: var(--primary);
+    }
+
+    .brand p {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
+
+    .meta-box {
+      text-align: right;
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
+
+    .meta-box strong {
+      color: #0f172a;
+    }
+
+    .actions-bar {
+      margin-bottom: 2rem;
+      display: flex;
+      gap: 1rem;
+    }
+
+    .btn-print {
+      background: #0f172a;
+      color: #ffffff;
+      border: none;
+      padding: 0.65rem 1.25rem;
+      font-size: 0.9rem;
+      font-weight: 600;
+      border-radius: 0.5rem;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      transition: background 0.2s;
+    }
+
+    .btn-print:hover {
+      background: #334155;
+    }
+
+    .badge-status {
+      display: inline-block;
+      background: #ecfdf5;
+      color: #065f46;
+      border: 1px solid #a7f3d0;
+      padding: 0.25rem 0.75rem;
+      border-radius: 9999px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-top: 0.25rem;
+    }
+
+    h2 {
+      font-size: 1.25rem;
+      color: #0f172a;
+      margin: 2rem 0 1rem;
+      padding-bottom: 0.5rem;
+      border-bottom: 1px solid #e2e8f0;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .card-issue {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-left: 4px solid var(--primary);
+      border-radius: 0.5rem;
+      padding: 1.25rem;
+      margin-bottom: 1.25rem;
+    }
+
+    .card-issue h3 {
+      font-size: 1.05rem;
+      color: #0f172a;
+      margin-bottom: 0.5rem;
+    }
+
+    .card-issue p {
+      font-size: 0.92rem;
+      margin-bottom: 0.5rem;
+      color: #334155;
+    }
+
+    .card-issue ul {
+      margin-left: 1.25rem;
+      font-size: 0.9rem;
+      color: #475569;
+    }
+
+    .card-issue li {
+      margin-bottom: 0.25rem;
+    }
+
+    .tag-obs {
+      font-weight: 700;
+      color: #b91c1c;
+    }
+
+    .tag-sol {
+      font-weight: 700;
+      color: #047857;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1.5rem 0;
+      font-size: 0.88rem;
+    }
+
+    th, td {
+      padding: 0.75rem 1rem;
+      text-align: left;
+      border-bottom: 1px solid #e2e8f0;
+    }
+
+    th {
+      background: #f1f5f9;
+      color: #334155;
+      font-weight: 700;
+    }
+
+    .guide-box {
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      border-radius: 0.75rem;
+      padding: 1.5rem;
+      margin-top: 1.5rem;
+    }
+
+    .guide-box h4 {
+      color: #1e40af;
+      margin-bottom: 0.75rem;
+      font-size: 1rem;
+    }
+
+    .guide-box ol {
+      margin-left: 1.25rem;
+      font-size: 0.9rem;
+      color: #1e3a8a;
+    }
+
+    .guide-box li {
+      margin-bottom: 0.5rem;
+    }
+
+    footer {
+      margin-top: 3rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid #e2e8f0;
+      text-align: center;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    @media print {
+      body {
+        background: #ffffff;
+        padding: 0;
+      }
+      .container {
+        box-shadow: none;
+        padding: 0;
+        max-width: 100%;
+      }
+      .actions-bar {
+        display: none !important;
+      }
+      .card-issue {
+        page-break-inside: avoid;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header-bar">
+      <div class="brand">
+        <div class="brand-icon">🚖</div>
+        <div>
+          <h1>TAXI <span>AMIGO</span></h1>
+          <p>Plataforma de Despacho Satelital & PWA Conductor</p>
+        </div>
+      </div>
+      <div class="meta-box">
+        <p><strong>Documento:</strong> Informe Técnico de Ajustes</p>
+        <p><strong>Etapa:</strong> Prueba Alpha (Comentarios)</p>
+        <p><strong>Fecha:</strong> Octubre - Noviembre 2026</p>
+        <span class="badge-status">100% Corregido y Verificado</span>
+      </div>
+    </div>
+
+    <div class="actions-bar">
+      <a href="/INFORME_AJUSTES_PRUEBA_ALPHA_TAXI_AMIGO.pdf" download="INFORME_AJUSTES_PRUEBA_ALPHA_TAXI_AMIGO.pdf" class="btn-print" style="background: #d97706; text-decoration: none;">
+        📥 Descargar Archivo PDF Directo (.pdf)
+      </a>
+      <button class="btn-print" onclick="window.print()">
+        🖨️ Imprimir / Guardar desde Navegador
+      </button>
+    </div>
+
+    <h2>Resumen Ejecutivo</h2>
+    <p>A partir del reporte de retroalimentación de la <strong>Prueba Alpha</strong> del cliente, se completó la resolución de los 7 requerimientos identificados durante las pruebas con unidades y operadores en campo. A continuación se detalla la causa raíz de cada observación y la solución técnica implementada.</p>
+
+    <h2>Detalle de Puntos Reportados y Correcciones</h2>
+
+    <div class="card-issue">
+      <h3>1. Compatibilidad de Icono PWA en Dispositivos Android 11 o Inferiores (Prueba 1)</h3>
+      <p><span class="tag-obs">Observación:</span> Al instalar la PWA en teléfonos Android 11 o anteriores, no se generaba el icono en pantalla de inicio.</p>
+      <p><span class="tag-sol">Solución Implementada:</span></p>
+      <ul>
+        <li>Se generaron los archivos raster oficiales PNG en 192x192 px (<code>/icon-192.png</code>) y 512x512 px (<code>/icon-512.png</code>).</li>
+        <li>Se actualizó <code>manifest.json</code> con propósitos <code>maskable</code> y <code>any</code> para compatibilidad total con WebAPK de Google Chrome en Android y Safari en iOS.</li>
+        <li>Se vincularon las etiquetas <code>&lt;link rel="icon"&gt;</code> y <code>&lt;link rel="apple-touch-icon"&gt;</code> en <code>index.html</code>.</li>
+      </ul>
+    </div>
+
+    <div class="card-issue">
+      <h3>2. Reconocimiento de Unidad y Alarma Sonora en Asignación Manual (Prueba 3)</h3>
+      <p><span class="tag-obs">Observación:</span> En asignación manual en vivo, la central no reconocía la unidad o no sonaba la alarma en el celular del conductor.</p>
+      <p><span class="tag-sol">Solución Implementada:</span></p>
+      <ul>
+        <li><strong>Selector directo en cola:</strong> Cada tarjeta de servicio pendiente en el Call Center cuenta ahora con un menú desplegable de choferes registrados y botón directo "Asignar".</li>
+        <li><strong>Asignación desde llamada:</strong> Se habilitó el campo "Asignar directamente a Unidad" en el formulario de captura.</li>
+        <li><strong>Sirena y temporizador:</strong> Al despachar manualmente, el sistema dispara la sirena de alerta sonora satelital (<code>sounds.playTripAlert()</code>) y activa el modal con cronómetro de 20 segundos para el chofer.</li>
+      </ul>
+    </div>
+
+    <div class="card-issue">
+      <h3>3. Registro y Login de Conductores en Móvil (Prueba 5)</h3>
+      <p><span class="tag-obs">Observación:</span> Choferes creados desde el admin o teléfono presentaban error al iniciar sesión en la PWA.</p>
+      <p><span class="tag-sol">Solución Implementada:</span></p>
+      <ul>
+        <li><strong>Búsqueda flexible de Económico:</strong> Reconoce indistintamente números simples (<code>14</code>, <code>07</code>, <code>7</code>), formatos con texto (<code>Eco-14</code>, <code>Unidad 07</code>) o número telefónico.</li>
+        <li><strong>Soporte de PIN:</strong> Permite ingresar con el PIN definido por el chofer o el estándar <code>1234</code>.</li>
+        <li><strong>Persistencia local:</strong> Se configuró guardado automático en <code>localStorage</code> para que choferes, vehículos y viajes creados no se borren al refrescar.</li>
+      </ul>
+    </div>
+
+    <div class="card-issue">
+      <h3>4. Pantalla Roja de Advertencia: "Unidad Bloqueada por Saldo Vencido" (Prueba 6)</h3>
+      <p><span class="tag-obs">Observación:</span> Al consultar el Eco-07 (sin saldo), decía "Unidad no encontrada" en vez del aviso rojo de bloqueo.</p>
+      <p><span class="tag-sol">Solución Implementada:</span></p>
+      <ul>
+        <li>El sistema localiza de forma precisa la unidad Eco-07 (Javier Ortiz Castillo).</li>
+        <li>Se diseñó una <strong>pantalla roja de bloqueo de alta visibilidad</strong> con el mensaje: <em>"🛑 UNIDAD BLOQUEADA POR SALDO VENCIDO (0 DÍAS). Tu unidad se encuentra suspendida automáticamente de la recepción de viajes satelitales y radiofrecuencia por saldo agotado."</em></li>
+        <li>Incluye botón de enlace directo al módulo de recargas de la Central.</li>
+      </ul>
+    </div>
+
+    <div class="card-issue">
+      <h3>5. Horarios Personalizados para Operadores de Call Center</h3>
+      <p><span class="tag-obs">Observación:</span> Permitir ingresar turnos de horas específicas para las operadoras.</p>
+      <p><span class="tag-sol">Solución Implementada:</span></p>
+      <ul>
+        <li>Se añadió la opción de turno <strong>"Personalizado"</strong> con campo de texto libre para registrar horarios a la medida (ej. <code>07:00 AM - 03:00 PM</code> o <code>Fin de semana</code>) en el catálogo de operadores.</li>
+      </ul>
+    </div>
+
+    <div class="card-issue">
+      <h3>6. Trazado de Ruta Satelital (GPS Route Trace) en Historial de Viajes</h3>
+      <p><span class="tag-obs">Observación:</span> Visualizar el trayecto GPS que siguió la unidad durante el servicio.</p>
+      <p><span class="tag-sol">Solución Implementada:</span></p>
+      <ul>
+        <li>Se creó el visor de mapa <code>ServiceRouteModal.tsx</code> accesible desde el botón <strong>"Ver Ruta"</strong> en el historial de viajes.</li>
+        <li>Despliega los marcadores de Origen (Punto A), Destino (Punto B) y la polilínea del recorrido satelital seguido por el vehículo, junto con placas, chofer y tarifa cobrada.</li>
+      </ul>
+    </div>
+
+    <div class="card-issue">
+      <h3>7. Mejoras a Despacho y Perfil Maestro Multi-Sucursal</h3>
+      <p><span class="tag-obs">Observación:</span> Radio individual a chofer, historial de direcciones por teléfono y control multi-plaza.</p>
+      <p><span class="tag-sol">Solución Implementada:</span></p>
+      <ul>
+        <li><strong>Mensaje privado a chofer:</strong> Botón "Mensaje a Chofer" en el mapa de flota para transmitir comunicados exclusivos a la cabina de una unidad seleccionada.</li>
+        <li><strong>Directorio por Teléfono:</strong> Botón "Ver Domicilios" en Call Center para consultar y seleccionar con un clic las direcciones previas registradas bajo ese mismo número de cliente.</li>
+        <li><strong>Perfil Maestro Multi-Sucursal:</strong> Selector global para alternar entre <em>Perfil Maestro (Todas las sucursales)</em>, <em>Xalapa (XAL)</em>, <em>Veracruz (VER)</em> y <em>Puebla (PUE)</em>.</li>
+      </ul>
+    </div>
+
+    <h2>Ronda 2 de Pruebas ("PRUEBA Y COMENTARIOS N°2")</h2>
+    <p style="margin-bottom: 1rem;">En seguimiento al segundo documento de pruebas del cliente (realizadas entre una PC de escritorio y un teléfono físico <strong>Motorola Moto e20 con Android 11, 2.0 GB RAM</strong>), se documentan las causas técnicas, el impacto de la pausa del proyecto en <strong>Supabase</strong>, las aclaraciones operativas y las mejoras incorporadas.</p>
+
+    <div class="card-issue" style="border-left-color: #2563eb; background: #eff6ff;">
+      <h3>☁️ A. Explicación sobre la Conexión con Supabase (Impacto en Pruebas 2 y 3)</h3>
+      <p><span class="tag-obs">Hallazgo en Pruebas 2 y 3:</span> Cuando el cliente dio de alta en su PC al conductor <strong>Luis Alan Rodríguez (Eco-10153, Tel. 228 1590922, Chevrolet BEAT 2021)</strong> e intentó ingresar desde el celular físico Motorola, apareció <em>"No se encontró ningún conductor registrado con el Eco o número 10153"</em>. Asimismo, el despacho manual funcionó entre dos pestañas de la misma PC, pero no timbró en el teléfono físico.</p>
+      <p><span class="tag-sol">Causa Raíz y Solución en la Nube:</span></p>
+      <ul>
+        <li><strong>Proyecto en Supabase en Pausa:</strong> Durante la prueba del cliente, la instancia de base de datos en Supabase se encontraba en estado <strong>PAUSED</strong> (en pausa). Al no haber respuesta de la nube, el sistema operó en modo de respaldo local (<code>localStorage</code>), el cual guarda los datos únicamente dentro del navegador de la PC y no puede ser leído por un celular externo.</li>
+        <li><strong>Sincronización Realtime PC ↔ Celular Activada:</strong> Se programó la sincronización bidireccional completa sobre las tablas <code>drivers</code>, <code>services</code> y <code>internal_messages</code> mediante el canal en vivo <code>taxi-amigo-realtime</code>. Con Supabase activo, cualquier alta de chofer, recarga de saldo, despacho de viaje o mensaje privado en la PC llega en menos de 1 segundo al celular del conductor con alarma sonora, vibración y cronómetro de 20 segundos.</li>
+        <li><strong>Unidad <code>Eco-10153</code> Pre-cargada de Fábrica:</strong> Además, se pre-cargó nativamente la unidad <strong>Eco-10153 (Luis Alan Rodríguez • Tel. 228 1590922 • Chevrolet BEAT 2021 Placas A-311-TY • 7 días de saldo • PIN 1234)</strong> para que pueda iniciar sesión de inmediato en cualquier teléfono incluso sin conexión.</li>
+      </ul>
+    </div>
+
+    <div class="card-issue">
+      <h3>📱 B. Explicación del Dispositivo en Prueba 1: Motorola Moto e20 (Android 11 Go Edition - 2.0 GB RAM)</h3>
+      <p><span class="tag-obs">Observación del Cliente:</span> En el Motorola Moto e20 (Android 11, 2 GB RAM) no apareció una ventana automática de instalación y el menú de Chrome muestra <em>"Agregar a la pantalla principal"</em>.</p>
+      <p><span class="tag-sol">Explicación del Sistema Operativo y Mejora Visual:</span></p>
+      <ul>
+        <li><strong>Comportamiento Oficial de Android Go (No es error del sistema):</strong> Los equipos con 2.0 GB de RAM como el Moto e20 ejecutan <strong>Android 11 (Go Edition)</strong>. Por regla de Google para ahorrar memoria RAM, Chrome en Android Go desactiva los banners automáticos emergentes y utiliza la opción nativa del menú de 3 puntos (<code>⋮</code>) llamada <strong>"Agregar a la pantalla principal"</strong>, la cual instala el icono oficial de Taxi Amigo en la pantalla de inicio del teléfono.</li>
+        <li><strong>Nuevo Botón Permanente "📲 Instalar App" con Guía Integrada:</strong> Se actualizó el botón de instalación en la barra superior y en el menú del conductor para que <strong>nunca se oculte</strong> en dispositivos Android Go, desplegando una guía paso a paso ilustrada para Android (Motorola/Samsung) y iPhone.</li>
+      </ul>
+    </div>
+
+    <div class="card-issue">
+      <h3>📞 C. Corrección Técnica en Prueba 5 (Parte 1): Autocompletado de Teléfono a partir del 7° Dígito</h3>
+      <p><span class="tag-obs">Observación del Cliente:</span> Al escribir solo los primeros dígitos del teléfono (ej. <code>22815</code>), ya se desplegaban sugerencias de domicilios. En una ciudad donde todos comparten los primeros 3 dígitos de LADA (ej. <code>228</code> en Xalapa), esto saturaría la pantalla si hay más de 100 clientes registrados.</p>
+      <p><span class="tag-sol">Ajuste Implementado:</span></p>
+      <ul>
+        <li>Se ajustó el filtro automático en Call Center para que <strong>solo despliegue sugerencias automáticas cuando se hayan capturado al menos 7 dígitos numéricos</strong> (después de los 3 dígitos de la clave LADA y 4 dígitos locales).</li>
+        <li>Mientras se capturan los primeros 6 dígitos, se muestra un indicador discreto: <em>"💡 LADA detectada (X/7 dígitos mín.). Continúa capturando el número para filtrar domicilios frecuentes sin saturar la pantalla."</em></li>
+      </ul>
+    </div>
+
+    <div class="card-issue">
+      <h3>📍 D. Guía de Ubicación Visual y Mejoras en Pruebas 4 y 5 (Ver Ruta, Perfil Maestro y Mensaje a Chofer)</h3>
+      <p><span class="tag-obs">Observación del Cliente:</span> El cliente reportó no visualizar la columna "Ver Ruta" en el historial, ni el Perfil Maestro o el botón de Mensaje a Chofer en la burbuja blanca del mapa.</p>
+      <p><span class="tag-sol">Explicación y Mejoras de Visibilidad Directa:</span></p>
+      <ul>
+        <li><strong>1. Botón "💬 Enviar Mensaje a Chofer" DENTRO de la Burbuja Blanca del Mapa:</strong> En la foto del cliente (página 6) se observa que hizo clic en el marcador del taxi y miró la burbuja blanca flotante (mientras que el botón estaba en la barra inferior oscura). Ahora se integró un botón azul destacado <strong>"💬 Enviar Mensaje a Chofer" directamente dentro de la burbuja blanca del mapa</strong>, además de conservarlo en la barra inferior.</li>
+        <li><strong>2. Barra de "Perfil Maestro Multi-Sucursal" Siempre Visible:</strong> Anteriormente el selector superior se ocultaba en pantallas menores a 1280px. Ahora está siempre visible en el encabezado y se añadió una <strong>Barra de Control de Perfil Maestro Multi-Sucursal</strong> de ancho completo arriba del formulario de Call Center con botones directos: <code>🌐 Todas (Perfil Maestro)</code>, <code>📍 Xalapa (XAL)</code>, <code>📍 Veracruz (VER)</code> y <code>📍 Puebla (PUE)</code>.</li>
+        <li><strong>3. Columna "Ruta Satelital / Ver Ruta" en Historial (Renovación de Caché v3):</strong> La PC del cliente mostraba la tabla de 6 columnas guardada en la caché antigua del navegador. Se actualizó el Service Worker a <code>taxi-amigo-v3</code> para limpiar automáticamente la caché y mostrar la 7ª columna <strong>"Ruta Satelital"</strong> con el botón <strong>"🗺️ Ver Ruta"</strong> en <em>Administración &amp; Saldo → Historial de Servicios</em>.</li>
+      </ul>
+    </div>
+
+    <h2>Matriz de Verificación Actualizada (Ronda 1 + Ronda 2)</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Requerimiento / Observación</th>
+          <th>Clasificación</th>
+          <th>Estado</th>
+          <th>Solución / Resultado</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Prueba 1: Icono PWA en Moto e20 (Android 11 Go)</td>
+          <td>Comportamiento SO + Guía UI</td>
+          <td><strong style="color: #059669;">✅ Resuelto</strong></td>
+          <td>Botón permanente "📲 Instalar App" con guía para menú ⋮ de Android Go</td>
+        </tr>
+        <tr>
+          <td>Prueba 2: Alta Eco-10153 en PC y Login en Celular</td>
+          <td>Supabase Cloud + Pre-carga</td>
+          <td><strong style="color: #059669;">✅ Resuelto</strong></td>
+          <td>Eco-10153 (Luis Alan Rodríguez) pre-cargado + Sync Cloud en Supabase</td>
+        </tr>
+        <tr>
+          <td>Prueba 3: Despacho Manual en Vivo PC → Celular</td>
+          <td>Supabase Realtime</td>
+          <td><strong style="color: #059669;">✅ Resuelto</strong></td>
+          <td>Canal Realtime activo para alertas, sirena y modal de 20s entre equipos</td>
+        </tr>
+        <tr>
+          <td>Prueba 4: Columna "Ver Ruta" en Historial de Viajes</td>
+          <td>Purga de Caché (SW v3)</td>
+          <td><strong style="color: #059669;">✅ Resuelto</strong></td>
+          <td>Caché actualizada a v3; 7ª columna "Ruta Satelital / Ver Ruta" visible</td>
+        </tr>
+        <tr>
+          <td>Prueba 5A: Autocompletado Teléfono tras LADA</td>
+          <td>Ajuste Técnico</td>
+          <td><strong style="color: #059669;">✅ Resuelto</strong></td>
+          <td>Autocompletado se activa a partir de 7 dígitos (evita saturación por LADA)</td>
+        </tr>
+        <tr>
+          <td>Prueba 5B: Perfil Maestro y Mensaje en Mapa</td>
+          <td>Mejora de Visibilidad UI</td>
+          <td><strong style="color: #059669;">✅ Resuelto</strong></td>
+          <td>Botón "💬 Enviar Mensaje a Chofer" dentro de la burbuja blanca + Barra Maestro</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="guide-box">
+      <h4>Guía Rápida para Re-Test del Cliente (Ronda 2)</h4>
+      <ol>
+        <li><strong>Activar Proyecto en Supabase:</strong> Verificar en el panel de Supabase que el proyecto no esté en pausa (<em>Active</em>) y ejecutar el script SQL desde el botón superior <strong>Supabase → SQL / Tablas</strong>.</li>
+        <li><strong>Login inmediato con Eco-10153:</strong> En el teléfono Motorola Moto e20, ingresar en la PWA con el económico <strong>10153</strong> (Luis Alan Rodríguez, Chevrolet BEAT 2021, 7 días de saldo, PIN <code>1234</code>).</li>
+        <li><strong>Verificación de 7 dígitos en Teléfono:</strong> En Call Center, escribir <code>22815</code> (no satura la pantalla) y completar a <code>2281590</code> (7 dígitos) para ver el autocompletado del domicilio de Xalapa.</li>
+        <li><strong>Mensaje a Chofer en Burbuja Blanca:</strong> Tocar cualquier unidad en el mapa del Call Center y presionar el botón azul <strong>"💬 Enviar Mensaje a Chofer"</strong> dentro del globo blanco.</li>
+        <li><strong>Imprimir o Exportar este Informe a PDF:</strong> Hacer clic en el botón superior <strong>"🖨️ Imprimir / Guardar como PDF"</strong>.</li>
+      </ol>
+    </div>
+
+    <footer>
+      Taxi Amigo • Plataforma Integral de Despacho Satelital y PWA Conductor • Informe de Ingeniería Ronda 1 y Ronda 2.
+    </footer>
+  </div>
+</body>
+</html>

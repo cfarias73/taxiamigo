@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { 
   PhoneCall, 
   MapPin, 
@@ -21,7 +21,10 @@ import {
   RefreshCw,
   Plus,
   Compass,
-  LocateFixed
+  LocateFixed,
+  History,
+  Building2,
+  Phone
 } from 'lucide-react';
 import { useTaxi } from '../../context/TaxiContext';
 import { FleetMap } from './FleetMap';
@@ -41,7 +44,14 @@ export const CallCenterView: React.FC = () => {
     currentUser,
     simulateNewCustomerCall,
     userLocation,
-    requestUserLocation
+    requestUserLocation,
+    branches,
+    activeBranchId,
+    setActiveBranchId,
+    activeBranch,
+    syncWithSupabase,
+    lastCloudSyncAt,
+    isSupabaseOnline
   } = useTaxi();
 
   // Form State
@@ -59,6 +69,64 @@ export const CallCenterView: React.FC = () => {
   const [saveAsFrequent, setSaveAsFrequent] = useState(false);
   const [isScheduled, setIsScheduled] = useState(false);
   const [scheduledDateTime, setScheduledDateTime] = useState('');
+  const [directUnitAssign, setDirectUnitAssign] = useState<string>('auto');
+
+  // Phone Address History Modal State
+  const [showPhoneHistoryModal, setShowPhoneHistoryModal] = useState<boolean>(false);
+  const [assignUnitSelected, setAssignUnitSelected] = useState<{ [serviceId: string]: string }>({});
+
+  // Filter drivers by active branch (Master Profile / Perfil Maestro)
+  const branchFilteredDrivers = useMemo(() => {
+    return drivers.filter(d => {
+      if (!activeBranchId || activeBranchId === 'all') return true;
+      return !d.branch_id || d.branch_id === activeBranchId;
+    });
+  }, [drivers, activeBranchId]);
+
+  // Aggregate all registered addresses associated with this phone number
+  const phoneAddressHistory = useMemo(() => {
+    const cleanPhone = clientPhone.replace(/[^0-9]/g, '');
+    if (cleanPhone.length < 3) return [];
+
+    const results: Array<{
+      source: 'frecuente' | 'historial';
+      address: string;
+      between?: string;
+      clientName: string;
+      date?: string;
+      timesUsed?: number;
+    }> = [];
+
+    // 1. From frequent addresses
+    frequentAddresses
+      .filter(f => f.client_phone.replace(/[^0-9]/g, '').includes(cleanPhone))
+      .forEach(f => {
+        results.push({
+          source: 'frecuente',
+          address: f.address,
+          between: f.between_streets,
+          clientName: f.client_name,
+          timesUsed: f.times_used,
+        });
+      });
+
+    // 2. From services history
+    services
+      .filter(s => s.client_phone && s.client_phone.replace(/[^0-9]/g, '').includes(cleanPhone))
+      .forEach(s => {
+        if (!results.some(r => r.address.toLowerCase().trim() === s.origin_address.toLowerCase().trim())) {
+          results.push({
+            source: 'historial',
+            address: s.origin_address,
+            between: s.origin_between_streets,
+            clientName: s.client_name,
+            date: s.created_at,
+          });
+        }
+      });
+
+    return results;
+  }, [clientPhone, frequentAddresses, services]);
 
   // OSM Search state
   const [originOsmResults, setOriginOsmResults] = useState<GeocodingResult[]>([]);
@@ -123,9 +191,10 @@ export const CallCenterView: React.FC = () => {
     setIsSearchingOrigin(false);
   };
 
-  // Filter frequent addresses by phone match
+  // Filter frequent addresses by phone match ONLY after 7+ numeric digits (past the 3-digit LADA area code)
+  const cleanClientPhone = clientPhone.replace(/[^0-9]/g, '');
   const matchingFrequentAddresses = frequentAddresses.filter(f => 
-    clientPhone.length > 2 && f.client_phone.includes(clientPhone)
+    cleanClientPhone.length >= 7 && f.client_phone.replace(/[^0-9]/g, '').includes(cleanClientPhone)
   );
 
   const handleSelectFrequent = (item: FrequentAddress) => {
@@ -158,8 +227,17 @@ export const CallCenterView: React.FC = () => {
       frequentLabel: 'Trabajo / Frecuente',
     });
 
-    setCreatedFeedback(`¡Servicio Folio ${newService.folio} creado con éxito!`);
-    setTimeout(() => setCreatedFeedback(null), 3000);
+    if (directUnitAssign && directUnitAssign !== 'auto') {
+      const assignRes = manualAssignService(newService.id, directUnitAssign);
+      if (assignRes.success) {
+        setCreatedFeedback(assignRes.message);
+      } else {
+        setCreatedFeedback(`¡Servicio Folio ${newService.folio} creado! (${assignRes.message})`);
+      }
+    } else {
+      setCreatedFeedback(`¡Servicio Folio ${newService.folio} creado y despachado con éxito!`);
+    }
+    setTimeout(() => setCreatedFeedback(null), 4000);
 
     // Reset Form
     setClientPhone('');
@@ -170,6 +248,7 @@ export const CallCenterView: React.FC = () => {
     setNotes('');
     setIsScheduled(false);
     setScheduledDateTime('');
+    setDirectUnitAssign('auto');
   };
 
   const handleAutoAssign = (serviceId: string) => {
@@ -200,7 +279,7 @@ export const CallCenterView: React.FC = () => {
   const scheduledServices = services.filter(s => s.status === 'agendado');
 
   return (
-    <div className="w-full max-w-7xl mx-auto px-4 py-6 space-y-6">
+    <div className="w-full max-w-7xl mx-auto px-4 py-6 space-y-4">
       {/* Top Header & Simulation Trigger Bar */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-slate-900/90 border border-slate-800 p-4 rounded-3xl shadow-xl">
         <div className="flex items-center gap-3">
@@ -208,11 +287,16 @@ export const CallCenterView: React.FC = () => {
             🎧
           </div>
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <h1 className="text-xl font-black text-white">CONSOLA DE DESPACHO &amp; CALL CENTER</h1>
               <span className="bg-emerald-950 text-emerald-400 text-[10px] font-bold px-2 py-0.5 rounded-full border border-emerald-800">
                 En Vivo
               </span>
+              {isSupabaseOnline && (
+                <span className="bg-blue-950 text-blue-300 text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border border-blue-800">
+                  ☁️ Sync Realtime {lastCloudSyncAt ? `(${lastCloudSyncAt})` : 'Activo'}
+                </span>
+              )}
             </div>
             <p className="text-xs text-slate-400">
               Operador activo: <strong className="text-amber-400">{currentUser?.name || 'Operador en Turno'}</strong> • Registro rápido de llamadas y asignación inteligente
@@ -221,7 +305,16 @@ export const CallCenterView: React.FC = () => {
         </div>
 
         {/* Action Controls */}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={() => syncWithSupabase()}
+            title="Sincronizar flota y viajes con Supabase Cloud ahora"
+            className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-emerald-500/30 text-xs font-bold transition flex items-center gap-1.5 shadow"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>Sincronizar Nube</span>
+          </button>
+
           <button
             onClick={simulateNewCustomerCall}
             className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-400 border border-amber-400/40 text-xs font-bold transition flex items-center gap-1.5 shadow"
@@ -237,6 +330,56 @@ export const CallCenterView: React.FC = () => {
             <MessageSquare className="w-4 h-4" />
             <span>Mensaje General</span>
           </button>
+        </div>
+      </div>
+
+      {/* Prominent Master Profile (Perfil Maestro Multi-Sucursal) Bar */}
+      <div className="bg-slate-900/95 border border-amber-500/40 rounded-2xl px-4 py-3 shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-2 text-left">
+          <div className="p-2 rounded-xl bg-amber-400/15 text-amber-400 border border-amber-400/30">
+            <Building2 className="w-4 h-4" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-black uppercase tracking-wider text-amber-400">
+                PERFIL MAESTRO MULTI-SUCURSAL
+              </span>
+              <span className="text-[10px] font-mono bg-slate-950 text-slate-300 px-2 py-0.5 rounded border border-slate-800">
+                {branchFilteredDrivers.length} unidades visibles
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-400">
+              Filtra unidades y despacho por ciudad/base o supervisa toda la red nacional
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setActiveBranchId('all')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 border ${
+              activeBranchId === 'all'
+                ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-md font-black'
+                : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-amber-400/50 hover:text-white'
+            }`}
+          >
+            <span>🌐 Todas (Perfil Maestro)</span>
+          </button>
+          {branches.map(b => (
+            <button
+              key={b.id}
+              type="button"
+              onClick={() => setActiveBranchId(b.id)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 border ${
+                activeBranchId === b.id
+                  ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-md font-black'
+                  : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-amber-400/50 hover:text-white'
+              }`}
+            >
+              <span>📍 {b.name.replace('Sucursal ', '')} ({b.code})</span>
+            </button>
+          ))}
         </div>
       </div>
 
@@ -273,25 +416,44 @@ export const CallCenterView: React.FC = () => {
             <form onSubmit={handleCreateService} className="space-y-3.5 text-left">
               {/* Phone & Frequent Address Autocomplete Bar */}
               <div>
-                <label className="text-xs font-bold text-slate-300 block mb-1">
-                  Teléfono del Pasajero (Búsqueda automática):
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-bold text-slate-300">
+                    Teléfono del Pasajero (Autocompleta al 7° dígito):
+                  </label>
+                  {cleanClientPhone.length >= 3 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowPhoneHistoryModal(true)}
+                      className="text-[10px] text-amber-400 hover:text-amber-300 font-bold flex items-center gap-1 bg-amber-950/70 hover:bg-amber-900/80 px-2 py-0.5 rounded-lg border border-amber-800/80 transition"
+                      title="Ver todos los domicilios registrados con este número"
+                    >
+                      <History className="w-3 h-3 text-amber-400" />
+                      <span>Ver Domicilios ({phoneAddressHistory.length})</span>
+                    </button>
+                  )}
+                </div>
                 <div className="relative">
                   <input
                     type="tel"
                     value={clientPhone}
                     onChange={e => setClientPhone(e.target.value)}
-                    placeholder="Ej. 55-1234-5678"
+                    placeholder="Ej. 228 159 0922 (Sugerencias a partir de 7 dígitos)"
                     className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-amber-400"
                   />
                   <Search className="w-4 h-4 text-slate-500 absolute right-3 top-2.5" />
                 </div>
 
-                {/* Frequent Addresses Dropdown Suggestions */}
+                {cleanClientPhone.length > 0 && cleanClientPhone.length < 7 && (
+                  <p className="text-[10px] text-slate-400 mt-1 font-mono">
+                    💡 LADA detectada ({cleanClientPhone.length}/7 dígitos mín.). Continúa capturando el número para filtrar domicilios frecuentes sin saturar la pantalla.
+                  </p>
+                )}
+
+                {/* Frequent Addresses Dropdown Suggestions (only when 7+ digits are entered) */}
                 {matchingFrequentAddresses.length > 0 && (
                   <div className="mt-1.5 p-2 bg-slate-950 border border-amber-500/40 rounded-xl space-y-1 shadow-lg">
                     <span className="text-[10px] font-bold text-amber-400 uppercase tracking-wider block px-1">
-                      ⭐ Domicilios Frecuentes Encontrados:
+                      ⭐ Domicilios Frecuentes Encontrados ({matchingFrequentAddresses.length}):
                     </span>
                     {matchingFrequentAddresses.map(fa => (
                       <button
@@ -532,6 +694,27 @@ export const CallCenterView: React.FC = () => {
                 />
               </div>
 
+              {/* Direct Unit Assignment Dropdown */}
+              <div>
+                <label className="text-xs font-bold text-slate-300 block mb-1">
+                  Asignar directamente a Unidad (Opcional):
+                </label>
+                <div className="relative">
+                  <select
+                    value={directUnitAssign}
+                    onChange={e => setDirectUnitAssign(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-amber-300 focus:outline-none focus:border-amber-400 font-mono"
+                  >
+                    <option value="auto">⚡ Despacho Inteligente (Auto-asignación satelital)</option>
+                    {branchFilteredDrivers.map(d => (
+                      <option key={d.id} value={d.id} disabled={d.balance_days <= 0 || d.is_locked}>
+                        Eco-{d.eco_number} • {d.full_name} [{d.current_status.toUpperCase()}] {d.balance_days <= 0 ? '(0 Días - BLOQUEADO)' : `(${d.balance_days} días)`}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
               {/* Submit Button */}
               <button
                 type="submit"
@@ -581,43 +764,95 @@ export const CallCenterView: React.FC = () => {
                 {pendingServices.map(service => (
                   <div
                     key={service.id}
-                    className="bg-slate-950 p-4 rounded-2xl border border-amber-500/40 shadow-md flex flex-col md:flex-row md:items-center justify-between gap-3 text-left"
+                    className="bg-slate-950 p-4 rounded-2xl border border-amber-500/40 shadow-md flex flex-col gap-3 text-left"
                   >
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-xs font-black text-amber-400 bg-amber-950/80 px-2 py-0.5 rounded border border-amber-800">
-                          {service.folio}
+                    <div className="flex flex-col md:flex-row md:items-start justify-between gap-2">
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-xs font-black text-amber-400 bg-amber-950/80 px-2 py-0.5 rounded border border-amber-800">
+                            {service.folio}
+                          </span>
+                          <h4 className="text-sm font-black text-white">{service.client_name}</h4>
+                          <span className="text-[10px] text-slate-400 font-mono">({service.client_phone})</span>
+                        </div>
+
+                        <div className="flex items-start gap-1.5 text-xs text-slate-300">
+                          <MapPin className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
+                          <div>
+                            <strong>Origen:</strong> {service.origin_address}
+                            <span className="text-slate-400 block text-[11px]">Entre: {service.origin_between_streets}</span>
+                          </div>
+                        </div>
+
+                        {service.destination_address && (
+                          <div className="text-xs text-slate-400">
+                            <strong>Destino:</strong> {service.destination_address}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="text-right shrink-0">
+                        <span className="text-base font-black font-mono text-emerald-400 block">
+                          ${service.fare_estimated}
                         </span>
-                        <h4 className="text-sm font-black text-white">{service.client_name}</h4>
-                        <span className="text-[10px] text-slate-400 font-mono">({service.client_phone})</span>
+                        <span className="text-[10px] text-slate-400">{service.zone}</span>
                       </div>
-
-                      <div className="flex items-start gap-1.5 text-xs text-slate-300">
-                        <MapPin className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
-                        <div>
-                          <strong>Origen:</strong> {service.origin_address}
-                          <span className="text-slate-400 block text-[11px]">Entre: {service.origin_between_streets}</span>
-                        </div>
-                      </div>
-
-                      {service.destination_address && (
-                        <div className="text-xs text-slate-400">
-                          <strong>Destino:</strong> {service.destination_address}
-                        </div>
-                      )}
                     </div>
 
-                    {/* Assignment Action Buttons */}
-                    <div className="flex items-center gap-2 shrink-0">
+                    {/* Manual Driver Assignment & Actions Row */}
+                    <div className="flex flex-wrap items-center gap-2 pt-2.5 border-t border-slate-800/80">
+                      <div className="flex items-center gap-1.5 flex-1 min-w-[220px]">
+                        <Car className="w-4 h-4 text-amber-400 shrink-0" />
+                        <select
+                          value={assignUnitSelected[service.id] || ''}
+                          onChange={e => setAssignUnitSelected(prev => ({ ...prev, [service.id]: e.target.value }))}
+                          className="bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-slate-200 font-mono w-full focus:outline-none focus:border-amber-400"
+                        >
+                          <option value="">-- Asignar Unidad Manualmente --</option>
+                          {branchFilteredDrivers.map(d => (
+                            <option 
+                              key={d.id} 
+                              value={d.id}
+                              disabled={d.balance_days <= 0 || d.is_locked}
+                            >
+                              Eco-{d.eco_number} • {d.full_name} [{d.current_status.toUpperCase()}] {d.balance_days <= 0 ? '❌ Bloqueado' : `✅ ${d.balance_days}d`}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
                       <button
-                        onClick={() => handleAutoAssign(service.id)}
-                        className="px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs uppercase tracking-wider shadow-md transition active:scale-95 flex items-center gap-1.5"
+                        type="button"
+                        disabled={!assignUnitSelected[service.id]}
+                        onClick={() => {
+                          const driverId = assignUnitSelected[service.id];
+                          if (driverId) {
+                            const res = manualAssignService(service.id, driverId);
+                            if (res.success) {
+                              setCreatedFeedback(res.message);
+                              setTimeout(() => setCreatedFeedback(null), 4000);
+                            } else {
+                              alert(res.message);
+                            }
+                          }
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 font-bold text-xs uppercase tracking-wider transition shadow active:scale-95"
                       >
-                        <Sparkles className="w-4 h-4" />
-                        <span>Auto-Asignar</span>
+                        Asignar
                       </button>
 
                       <button
+                        type="button"
+                        onClick={() => handleAutoAssign(service.id)}
+                        className="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs uppercase tracking-wider shadow transition active:scale-95 flex items-center gap-1"
+                        title="Auto-asignar a la unidad más cercana"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>Auto</span>
+                      </button>
+
+                      <button
+                        type="button"
                         onClick={() => setCancelModalService(service)}
                         className="p-2 rounded-xl bg-slate-800 hover:bg-red-950 hover:text-red-400 text-slate-400 border border-slate-700 transition"
                         title="Cancelar servicio"
@@ -791,6 +1026,93 @@ export const CallCenterView: React.FC = () => {
                 className="py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold text-xs shadow"
               >
                 Confirmar Cancelación
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Phone Address History Lookup Modal */}
+      {showPhoneHistoryModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in">
+          <div className="w-full max-w-lg bg-slate-900 rounded-3xl border border-amber-400/40 p-5 shadow-2xl text-left max-h-[85vh] flex flex-col">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center font-black">
+                  <History className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-white">Directorio de Domicilios del Teléfono</h3>
+                  <p className="text-xs text-amber-400 font-mono">{clientPhone}</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowPhoneHistoryModal(false)}
+                className="p-1.5 rounded-xl bg-slate-800 text-slate-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="py-3 flex-1 overflow-y-auto space-y-2.5">
+              {phoneAddressHistory.length === 0 ? (
+                <div className="text-center py-8 bg-slate-950/60 rounded-2xl border border-slate-800 p-4">
+                  <AlertCircle className="w-8 h-8 text-slate-500 mx-auto mb-2" />
+                  <p className="text-xs font-bold text-slate-300">Sin domicilios guardados para este teléfono</p>
+                  <p className="text-[11px] text-slate-500 mt-1">Al despachar con la opción "Guardar Frecuente", los domicilios aparecerán aquí automáticamente.</p>
+                </div>
+              ) : (
+                phoneAddressHistory.map((item, idx) => (
+                  <div
+                    key={idx}
+                    className="p-3 rounded-2xl bg-slate-950 border border-slate-800 hover:border-amber-400/40 transition flex items-center justify-between gap-3"
+                  >
+                    <div className="space-y-1 overflow-hidden">
+                      <div className="flex items-center gap-2">
+                        <span className={`text-[9px] font-bold uppercase px-2 py-0.5 rounded-full ${
+                          item.source === 'frecuente'
+                            ? 'bg-amber-950 text-amber-400 border border-amber-800'
+                            : 'bg-blue-950 text-blue-300 border border-blue-800'
+                        }`}>
+                          {item.source === 'frecuente' ? `⭐ Frecuente (${item.timesUsed || 1} usos)` : '📋 Historial de Viaje'}
+                        </span>
+                        <span className="text-xs font-bold text-white truncate">{item.clientName}</span>
+                      </div>
+                      <p className="text-xs text-slate-200 font-semibold truncate flex items-center gap-1">
+                        <MapPin className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                        <span>{item.address}</span>
+                      </p>
+                      {item.between && (
+                        <p className="text-[11px] text-slate-400 truncate pl-4">
+                          Entre: {item.between}
+                        </p>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOriginAddress(item.address);
+                        if (item.between) setOriginBetween(item.between);
+                        if (item.clientName) setClientName(item.clientName);
+                        setShowPhoneHistoryModal(false);
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs uppercase tracking-wider shrink-0 transition shadow active:scale-95"
+                    >
+                      Usar
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="pt-3 border-t border-slate-800 text-right">
+              <button
+                type="button"
+                onClick={() => setShowPhoneHistoryModal(false)}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs"
+              >
+                Cerrar
               </button>
             </div>
           </div>

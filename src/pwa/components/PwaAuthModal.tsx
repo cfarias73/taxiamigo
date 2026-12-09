@@ -5,18 +5,23 @@ import { useTaxi } from '../../context/TaxiContext';
 export const PwaAuthModal: React.FC<{ isOpen: boolean; onClose: () => void }> = ({ isOpen, onClose }) => {
   const { drivers, loginAsDriver, currentDriver } = useTaxi();
   const [selectedEco, setSelectedEco] = useState<string>(currentDriver?.eco_number || '14');
-  const [password, setPassword] = useState<string>('••••');
+  const [password, setPassword] = useState<string>('1234');
   const [errorMessage, setErrorMessage] = useState<string>('');
+  const [isLockedAlert, setIsLockedAlert] = useState<boolean>(false);
 
   if (!isOpen) return null;
 
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage('');
+    setIsLockedAlert(false);
 
     const res = loginAsDriver(selectedEco, password);
     if (!res.success) {
       setErrorMessage(res.message || 'Error al iniciar sesión.');
+      if (res.isLocked) {
+        setIsLockedAlert(true);
+      }
       return;
     }
 
@@ -49,18 +54,49 @@ export const PwaAuthModal: React.FC<{ isOpen: boolean; onClose: () => void }> = 
 
         <form onSubmit={handleLogin} className="space-y-3.5 py-4 text-left">
           {errorMessage && (
-            <div className="p-3 rounded-2xl bg-red-950/80 border border-red-500 text-red-200 text-xs flex items-start gap-2 shadow-lg">
+            <div className={`p-3 rounded-2xl border text-xs flex items-start gap-2 shadow-lg ${
+              isLockedAlert
+                ? 'bg-red-950 border-red-500 text-red-200 animate-pulse'
+                : 'bg-red-950/80 border-red-500 text-red-200'
+            }`}>
               <ShieldAlert className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
-              <span>{errorMessage}</span>
+              <div>
+                <strong className="block text-[11px] uppercase tracking-wider text-red-300">
+                  {isLockedAlert ? '🛑 Unidad Bloqueada por Saldo Vencido' : 'Error de Autenticación'}
+                </strong>
+                <p>{errorMessage}</p>
+              </div>
             </div>
           )}
 
-          {/* Quick Select of Preloaded Driver Units */}
+          {/* Direct Eco Input */}
           <div>
             <label className="text-[10px] font-bold text-slate-300 uppercase block mb-1">
-              Seleccionar Unidad / Número Económico:
+              Número Económico (Eco):
             </label>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="relative">
+              <input
+                type="text"
+                required
+                value={selectedEco}
+                onChange={e => {
+                  setSelectedEco(e.target.value);
+                  setErrorMessage('');
+                  setIsLockedAlert(false);
+                }}
+                placeholder="Ej. 14, 07, 22..."
+                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-amber-300 font-mono font-bold focus:outline-none focus:border-amber-400"
+              />
+              <Car className="w-4 h-4 text-slate-500 absolute right-3 top-2.5" />
+            </div>
+          </div>
+
+          {/* Quick Select of Preloaded Driver Units */}
+          <div>
+            <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">
+              O seleccionar unidad registrada:
+            </label>
+            <div className="grid grid-cols-2 gap-1.5 max-h-36 overflow-y-auto p-1 bg-slate-950 rounded-xl border border-slate-800">
               {drivers.map(d => (
                 <button
                   key={d.id}
@@ -68,11 +104,12 @@ export const PwaAuthModal: React.FC<{ isOpen: boolean; onClose: () => void }> = 
                   onClick={() => {
                     setSelectedEco(d.eco_number);
                     setErrorMessage('');
+                    setIsLockedAlert(false);
                   }}
-                  className={`p-2 rounded-xl text-xs font-bold border transition text-left flex flex-col justify-between ${
-                    selectedEco === d.eco_number
+                  className={`p-2 rounded-lg text-xs font-bold border transition text-left flex flex-col justify-between ${
+                    selectedEco.replace(/^eco[-\s]?/i, '') === d.eco_number
                       ? 'bg-amber-400/20 border-amber-400 text-amber-300 shadow'
-                      : 'bg-slate-950 border-slate-800 text-slate-300 hover:bg-slate-850'
+                      : 'bg-slate-900 border-slate-800 text-slate-300 hover:bg-slate-850'
                   }`}
                 >
                   <div className="flex items-center justify-between">
@@ -91,18 +128,19 @@ export const PwaAuthModal: React.FC<{ isOpen: boolean; onClose: () => void }> = 
 
           <div>
             <label className="text-[10px] font-bold text-slate-300 uppercase block mb-1">
-              Contraseña de Conductor
+              Contraseña / PIN de Conductor:
             </label>
             <div className="relative">
               <input
                 type="password"
                 value={password}
                 onChange={e => setPassword(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none focus:border-amber-400"
-                placeholder="Ingresa tu clave personal"
+                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none focus:border-amber-400 font-mono"
+                placeholder="PIN (por defecto 1234)"
               />
               <Lock className="w-4 h-4 text-slate-500 absolute right-3 top-2.5" />
             </div>
+            <span className="text-[9px] text-slate-500 block mt-0.5">PIN por defecto: 1234</span>
           </div>
 
           <div className="bg-slate-950/60 p-2.5 rounded-xl border border-slate-800/80 text-[10px] text-slate-400 space-y-1">
@@ -110,7 +148,7 @@ export const PwaAuthModal: React.FC<{ isOpen: boolean; onClose: () => void }> = 
               <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
               Regla de Control de Saldo Activa:
             </p>
-            <p>Las unidades con 0 días de saldo (como Eco-07) tienen el acceso restringido automáticamente hasta recargar con el Administrador.</p>
+            <p>Las unidades con 0 días de saldo (como Eco-07) tienen el acceso bloqueado automáticamente hasta recargar con Central.</p>
           </div>
 
           <button

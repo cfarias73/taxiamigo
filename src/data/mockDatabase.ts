@@ -7,8 +7,45 @@ import {
   InternalMessage, 
   DriverBalanceLog, 
   EmergencyAlert,
-  SecurityReport 
+  SecurityReport,
+  Branch 
 } from '../types';
+
+export const INITIAL_BRANCHES: Branch[] = [
+  {
+    id: 'suc-xalapa',
+    name: 'Sucursal Xalapa (Matriz)',
+    state: 'Veracruz',
+    code: 'XAL',
+    address: 'Av. Manuel Ávila Camacho #120, Col. Centro, Xalapa, Ver.',
+    phone: '228 812 3456',
+    center_lat: 19.5438,
+    center_lng: -96.9102,
+    is_active: true,
+  },
+  {
+    id: 'suc-veracruz',
+    name: 'Sucursal Veracruz Puerto',
+    state: 'Veracruz',
+    code: 'VER',
+    address: 'Av. Salvador Díaz Mirón #850, Fracc. Moderno, Veracruz, Ver.',
+    phone: '229 932 7890',
+    center_lat: 19.1738,
+    center_lng: -96.1342,
+    is_active: true,
+  },
+  {
+    id: 'suc-puebla',
+    name: 'Sucursal Puebla Angelópolis',
+    state: 'Puebla',
+    code: 'PUE',
+    address: 'Blvd. Atlixcáyotl #1920, Reserva Territorial Atlixcáyotl, Puebla, Pue.',
+    phone: '222 225 4321',
+    center_lat: 19.0414,
+    center_lng: -98.2063,
+    is_active: true,
+  },
+];
 
 export const INITIAL_DRIVERS: Driver[] = [
   {
@@ -131,6 +168,32 @@ export const INITIAL_DRIVERS: Driver[] = [
     today_earnings: 980,
     is_locked: false,
     created_at: '2024-02-12T14:20:00Z',
+  },
+  {
+    id: 'drv-10153',
+    profile_id: 'prof-drv-10153',
+    full_name: 'Luis Alan Rodríguez',
+    phone: '228 1590922',
+    email: 'luis.alan@taxiamigo.com',
+    pin: '1234',
+    eco_number: '10153',
+    license_number: 'LIC-VER-10153',
+    license_expiry: '2028-12-31',
+    address: 'Av. Lázaro Cárdenas #410, Xalapa, Ver.',
+    balance_days: 7,
+    balance_expiry_date: '2026-12-15',
+    current_status: 'libre',
+    current_lat: 19.5438,
+    current_lng: -96.9102,
+    heading: 90,
+    vehicle_id: 'veh-10153',
+    vehicle_info: 'Chevrolet BEAT (2021) • Placas A-311-TY',
+    rating: 5.0,
+    total_trips: 42,
+    today_earnings: 540,
+    is_locked: false,
+    branch_id: 'suc-xalapa',
+    created_at: '2024-11-01T09:00:00Z',
   }
 ];
 
@@ -209,6 +272,21 @@ export const INITIAL_VEHICLES: Vehicle[] = [
     status: 'active',
     assigned_driver_id: 'drv-05',
     assigned_driver_name: 'Arturo Benítez Vega',
+  },
+  {
+    id: 'veh-10153',
+    eco_number: '10153',
+    brand: 'Chevrolet',
+    model: 'BEAT',
+    year: 2021,
+    plates: 'A-311-TY',
+    has_ac: true,
+    insurance_company: 'Qualitas Seguros',
+    insurance_policy: 'POL-VER-10153',
+    insurance_expiry: '2027-11-30',
+    status: 'active',
+    assigned_driver_id: 'drv-10153',
+    assigned_driver_name: 'Luis Alan Rodríguez',
   }
 ];
 
@@ -281,6 +359,17 @@ export const INITIAL_FREQUENT_ADDRESSES: FrequentAddress[] = [
     reference: 'Frente al parque de las Rosas',
     coords: { lat: 19.3880, lng: -99.1520 },
     times_used: 15,
+  },
+  {
+    id: 'freq-05',
+    client_phone: '2281590922',
+    client_name: 'Luis Alan Rodríguez',
+    label: 'Casa Xalapa',
+    address: 'Av. Lázaro Cárdenas #410, Xalapa, Ver.',
+    between_streets: 'Entre Araucarias y Ávila Camacho',
+    reference: 'Portón gris frente a Plaza Crystal',
+    coords: { lat: 19.5438, lng: -96.9102 },
+    times_used: 9,
   }
 ];
 
@@ -412,6 +501,13 @@ export const INITIAL_SERVICES: Service[] = [
     fare_estimated: 75,
     fare_final: 80,
     payment_method: 'Efectivo',
+    route_breadcrumbs: [
+      { lat: 19.3880, lng: -99.1520, time: '14:20:05' },
+      { lat: 19.3910, lng: -99.1525, time: '14:23:12' },
+      { lat: 19.3950, lng: -99.1530, time: '14:27:40' },
+      { lat: 19.3990, lng: -99.1535, time: '14:32:00' },
+      { lat: 19.4020, lng: -99.1540, time: '14:35:10' }
+    ],
     created_at: new Date(Date.now() - 180 * 60000).toISOString(),
     completed_at: new Date(Date.now() - 150 * 60000).toISOString(),
   },
@@ -436,6 +532,12 @@ export const INITIAL_SERVICES: Service[] = [
     fare_estimated: 60,
     fare_final: 65,
     payment_method: 'Efectivo',
+    route_breadcrumbs: [
+      { lat: 19.4340, lng: -99.1410, time: '13:10:00' },
+      { lat: 19.4348, lng: -99.1413, time: '13:14:22' },
+      { lat: 19.4355, lng: -99.1417, time: '13:18:45' },
+      { lat: 19.4360, lng: -99.1420, time: '13:22:10' }
+    ],
     created_at: new Date(Date.now() - 240 * 60000).toISOString(),
     completed_at: new Date(Date.now() - 210 * 60000).toISOString(),
   }

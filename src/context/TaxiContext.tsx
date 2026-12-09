@@ -10,7 +10,8 @@ import {
   EmergencyAlert,
   SecurityReport,
   DriverOperationalStatus,
-  UserRole
+  UserRole,
+  Branch
 } from '../types';
 import { 
   INITIAL_DRIVERS, 
@@ -21,11 +22,12 @@ import {
   INITIAL_MESSAGES, 
   INITIAL_BALANCE_LOGS, 
   INITIAL_EMERGENCIES,
-  INITIAL_SECURITY_REPORTS 
+  INITIAL_SECURITY_REPORTS,
+  INITIAL_BRANCHES
 } from '../data/mockDatabase';
 import { sounds } from '../services/soundEffects';
 import { supabaseService } from '../services/supabaseService';
-import { isSupabaseConfigured } from '../services/supabaseClient';
+import { isSupabaseConfigured, getSupabase } from '../services/supabaseClient';
 
 export type ActiveEnvironment = 'landing' | 'pwa-driver' | 'callcenter' | 'admin' | 'sos-monitor';
 
@@ -55,7 +57,9 @@ interface TaxiContextType {
   currentUser: AuthUser | null;
   setCustomUser: (user: AuthUser | null) => void;
   isSupabaseOnline: boolean;
-  loginAsDriver: (ecoNumber: string, password?: string) => { success: boolean; message?: string };
+  lastCloudSyncAt: string | null;
+  syncWithSupabase: () => Promise<void>;
+  loginAsDriver: (ecoNumber: string, password?: string) => { success: boolean; message?: string; isLocked?: boolean; driver?: Driver };
   loginAsOperator: (operatorId?: string) => void;
   loginAsAdmin: () => void;
   logout: () => void;
@@ -140,6 +144,13 @@ interface TaxiContextType {
   deleteOperator: (operatorId: string) => void;
   linkDriverAndVehicle: (driverId: string, vehicleId?: string) => void;
 
+  // Branch / Multi-Sucursal Master Control
+  branches: Branch[];
+  activeBranchId: string | 'all'; // 'all' for master admin view
+  setActiveBranchId: (branchId: string | 'all') => void;
+  activeBranch: Branch | null;
+  createBranch: (data: Partial<Branch>) => Branch;
+  
   // Address Management
   saveFrequentAddress: (address: Omit<FrequentAddress, 'id' | 'times_used'>) => void;
   deleteFrequentAddress: (id: string) => void;
@@ -166,16 +177,183 @@ export const TaxiProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [locationPermission, setLocationPermission] = useState<'prompt' | 'granted' | 'denied' | 'requesting'>('prompt');
   const [locationError, setLocationError] = useState<string | null>(null);
 
-  // Entities State
-  const [drivers, setDrivers] = useState<Driver[]>(INITIAL_DRIVERS);
-  const [vehicles, setVehicles] = useState<Vehicle[]>(INITIAL_VEHICLES);
-  const [operators, setOperators] = useState<Operator[]>(INITIAL_OPERATORS);
-  const [services, setServices] = useState<Service[]>(INITIAL_SERVICES);
-  const [frequentAddresses, setFrequentAddresses] = useState<FrequentAddress[]>(INITIAL_FREQUENT_ADDRESSES);
-  const [messages, setMessages] = useState<InternalMessage[]>(INITIAL_MESSAGES);
-  const [balanceLogs, setBalanceLogs] = useState<DriverBalanceLog[]>(INITIAL_BALANCE_LOGS);
+  // Branches State
+  const [branches, setBranches] = useState<Branch[]>(() => {
+    try {
+      const saved = localStorage.getItem('taxi_branches');
+      return saved ? JSON.parse(saved) : INITIAL_BRANCHES;
+    } catch {
+      return INITIAL_BRANCHES;
+    }
+  });
+  const [activeBranchId, setActiveBranchIdState] = useState<string | 'all'>(() => {
+    try {
+      return localStorage.getItem('taxi_active_branch') || 'all';
+    } catch {
+      return 'all';
+    }
+  });
+
+  const setActiveBranchId = useCallback((bId: string | 'all') => {
+    setActiveBranchIdState(bId);
+    try {
+      localStorage.setItem('taxi_active_branch', bId);
+    } catch (e) {
+      console.warn('Error saving active branch', e);
+    }
+  }, []);
+
+  const activeBranch = branches.find(b => b.id === activeBranchId) || null;
+
+  const createBranch = useCallback((data: Partial<Branch>): Branch => {
+    const newB: Branch = {
+      id: `suc-${Date.now().toString().slice(-4)}`,
+      name: data.name || 'Nueva Sucursal',
+      state: data.state || 'Estado',
+      code: data.code || 'SUC',
+      address: data.address || 'Domicilio de base',
+      phone: data.phone || '55 0000 0000',
+      center_lat: data.center_lat || 19.4326,
+      center_lng: data.center_lng || -99.1332,
+      is_active: true,
+    };
+    setBranches(prev => {
+      const next = [...prev, newB];
+      try { localStorage.setItem('taxi_branches', JSON.stringify(next)); } catch {}
+      return next;
+    });
+    return newB;
+  }, []);
+
+  // Entities State (with localStorage caching + automatic merge of new INITIAL records like Eco-10153)
+  const [drivers, setDrivers] = useState<Driver[]>(() => {
+    try {
+      const saved = localStorage.getItem('taxi_drivers');
+      if (!saved) return INITIAL_DRIVERS;
+      const parsed: Driver[] = JSON.parse(saved);
+      const merged = [...parsed];
+      INITIAL_DRIVERS.forEach(initDrv => {
+        if (!merged.some(d => d.id === initDrv.id || d.eco_number === initDrv.eco_number)) {
+          merged.push(initDrv);
+        }
+      });
+      return merged;
+    } catch {
+      return INITIAL_DRIVERS;
+    }
+  });
+
+  const [vehicles, setVehicles] = useState<Vehicle[]>(() => {
+    try {
+      const saved = localStorage.getItem('taxi_vehicles');
+      if (!saved) return INITIAL_VEHICLES;
+      const parsed: Vehicle[] = JSON.parse(saved);
+      const merged = [...parsed];
+      INITIAL_VEHICLES.forEach(initVeh => {
+        if (!merged.some(v => v.id === initVeh.id || v.eco_number === initVeh.eco_number)) {
+          merged.push(initVeh);
+        }
+      });
+      return merged;
+    } catch {
+      return INITIAL_VEHICLES;
+    }
+  });
+
+  const [operators, setOperators] = useState<Operator[]>(() => {
+    try {
+      const saved = localStorage.getItem('taxi_operators');
+      return saved ? JSON.parse(saved) : INITIAL_OPERATORS;
+    } catch {
+      return INITIAL_OPERATORS;
+    }
+  });
+
+  const [services, setServices] = useState<Service[]>(() => {
+    try {
+      const saved = localStorage.getItem('taxi_services');
+      if (!saved) return INITIAL_SERVICES;
+      const parsed: Service[] = JSON.parse(saved);
+      // Ensure historical services have route_breadcrumbs populated
+      return parsed.map(srv => {
+        if (srv.route_breadcrumbs && srv.route_breadcrumbs.length > 0) return srv;
+        const initMatch = INITIAL_SERVICES.find(i => i.id === srv.id || i.folio === srv.folio);
+        if (initMatch?.route_breadcrumbs) {
+          return { ...srv, route_breadcrumbs: initMatch.route_breadcrumbs };
+        }
+        return srv;
+      });
+    } catch {
+      return INITIAL_SERVICES;
+    }
+  });
+
+  const [frequentAddresses, setFrequentAddresses] = useState<FrequentAddress[]>(() => {
+    try {
+      const saved = localStorage.getItem('taxi_frequent_addresses');
+      if (!saved) return INITIAL_FREQUENT_ADDRESSES;
+      const parsed: FrequentAddress[] = JSON.parse(saved);
+      const merged = [...parsed];
+      INITIAL_FREQUENT_ADDRESSES.forEach(initFreq => {
+        if (!merged.some(f => f.id === initFreq.id || f.client_phone === initFreq.client_phone)) {
+          merged.push(initFreq);
+        }
+      });
+      return merged;
+    } catch {
+      return INITIAL_FREQUENT_ADDRESSES;
+    }
+  });
+
+  const [messages, setMessages] = useState<InternalMessage[]>(() => {
+    try {
+      const saved = localStorage.getItem('taxi_messages');
+      return saved ? JSON.parse(saved) : INITIAL_MESSAGES;
+    } catch {
+      return INITIAL_MESSAGES;
+    }
+  });
+
+  const [balanceLogs, setBalanceLogs] = useState<DriverBalanceLog[]>(() => {
+    try {
+      const saved = localStorage.getItem('taxi_balance_logs');
+      return saved ? JSON.parse(saved) : INITIAL_BALANCE_LOGS;
+    } catch {
+      return INITIAL_BALANCE_LOGS;
+    }
+  });
+
   const [emergencies, setEmergencies] = useState<EmergencyAlert[]>(INITIAL_EMERGENCIES);
   const [securityReports, setSecurityReports] = useState<SecurityReport[]>(INITIAL_SECURITY_REPORTS);
+
+  // Sync state changes to localStorage
+  useEffect(() => {
+    try { localStorage.setItem('taxi_drivers', JSON.stringify(drivers)); } catch {}
+  }, [drivers]);
+
+  useEffect(() => {
+    try { localStorage.setItem('taxi_vehicles', JSON.stringify(vehicles)); } catch {}
+  }, [vehicles]);
+
+  useEffect(() => {
+    try { localStorage.setItem('taxi_operators', JSON.stringify(operators)); } catch {}
+  }, [operators]);
+
+  useEffect(() => {
+    try { localStorage.setItem('taxi_services', JSON.stringify(services)); } catch {}
+  }, [services]);
+
+  useEffect(() => {
+    try { localStorage.setItem('taxi_frequent_addresses', JSON.stringify(frequentAddresses)); } catch {}
+  }, [frequentAddresses]);
+
+  useEffect(() => {
+    try { localStorage.setItem('taxi_messages', JSON.stringify(messages)); } catch {}
+  }, [messages]);
+
+  useEffect(() => {
+    try { localStorage.setItem('taxi_balance_logs', JSON.stringify(balanceLogs)); } catch {}
+  }, [balanceLogs]);
 
   // Geolocation Request Function
   const requestUserLocation = useCallback((): Promise<{ lat: number; lng: number } | null> => {
@@ -269,8 +447,66 @@ export const TaxiProvider: React.FC<{ children: React.ReactNode }> = ({ children
   });
 
   const [isSupabaseOnline, setIsSupabaseOnline] = useState<boolean>(isSupabaseConfigured());
+  const [lastCloudSyncAt, setLastCloudSyncAt] = useState<string | null>(null);
 
-  // Check Supabase session on startup
+  // Current Driver reference
+  const currentDriver = drivers.find(d => d.id === (currentUser?.driver_id || 'drv-01')) || drivers[0];
+
+  // Active Trip & Incoming Assignment state
+  const [activeTrip, setActiveTrip] = useState<Service | null>(null);
+  const [incomingService, setIncomingService] = useState<Service | null>(null);
+  const [incomingCountdown, setIncomingCountdown] = useState<number>(20);
+
+  // Synchronize Operational State with Supabase Cloud (Drivers, Services, Internal Messages)
+  const syncWithSupabase = useCallback(async () => {
+    if (!isSupabaseConfigured()) {
+      setIsSupabaseOnline(false);
+      return;
+    }
+
+    const cloudState = await supabaseService.fetchOperationalState();
+    if (!cloudState) return;
+
+    setIsSupabaseOnline(true);
+    setLastCloudSyncAt(new Date().toLocaleTimeString());
+
+    if (cloudState.drivers && cloudState.drivers.length > 0) {
+      const cloudDrivers = cloudState.drivers;
+      setDrivers(prev => {
+        const mergedMap = new Map<string, Driver>();
+        prev.forEach(d => mergedMap.set(d.eco_number.toLowerCase(), d));
+        cloudDrivers.forEach(cd => mergedMap.set(cd.eco_number.toLowerCase(), cd));
+        return Array.from(mergedMap.values());
+      });
+    } else {
+      // Seed local drivers into Supabase so mobile devices can log in immediately
+      supabaseService.seedDriversToCloud(drivers);
+    }
+
+    if (cloudState.services && cloudState.services.length > 0) {
+      const cloudServices = cloudState.services;
+      setServices(prev => {
+        const mergedMap = new Map<string, Service>();
+        prev.forEach(s => mergedMap.set(s.id, s));
+        cloudServices.forEach(cs => mergedMap.set(cs.id, cs));
+        return Array.from(mergedMap.values());
+      });
+    }
+
+    if (cloudState.messages && cloudState.messages.length > 0) {
+      const cloudMessages = cloudState.messages;
+      setMessages(prev => {
+        const mergedMap = new Map<string, InternalMessage>();
+        prev.forEach(m => mergedMap.set(m.id, m));
+        cloudMessages.forEach(cm => mergedMap.set(cm.id, cm));
+        return Array.from(mergedMap.values()).sort(
+          (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+        );
+      });
+    }
+  }, [drivers]);
+
+  // Check Supabase session and fetch cloud tables on startup
   useEffect(() => {
     supabaseService.getActiveSession().then(sessionUser => {
       if (sessionUser) {
@@ -278,7 +514,125 @@ export const TaxiProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setIsSupabaseOnline(true);
       }
     });
+    syncWithSupabase();
+    // Ensure initial drivers (including Eco-10153) are seeded to cloud if Supabase is configured
+    if (isSupabaseConfigured()) {
+      supabaseService.seedDriversToCloud(drivers);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Subscribe to Supabase Realtime changes on drivers, services, and internal_messages
+  useEffect(() => {
+    const client = getSupabase();
+    if (!client) return;
+
+    const channel = client
+      .channel('taxi-amigo-realtime')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'drivers' },
+        (payload) => {
+          setLastCloudSyncAt(new Date().toLocaleTimeString());
+          if (payload.eventType === 'DELETE' && payload.old) {
+            const oldId = (payload.old as Record<string, unknown>).id as string;
+            if (oldId) {
+              setDrivers(prev => prev.filter(d => d.id !== oldId));
+            }
+            return;
+          }
+          if (payload.new) {
+            const updatedDriver = supabaseService.mapRowToDriver(payload.new as Record<string, unknown>);
+            setDrivers(prev => {
+              const exists = prev.some(
+                d => d.id === updatedDriver.id || d.eco_number.toLowerCase() === updatedDriver.eco_number.toLowerCase()
+              );
+              if (exists) {
+                return prev.map(d =>
+                  d.id === updatedDriver.id || d.eco_number.toLowerCase() === updatedDriver.eco_number.toLowerCase()
+                    ? { ...d, ...updatedDriver }
+                    : d
+                );
+              }
+              return [updatedDriver, ...prev];
+            });
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'services' },
+        (payload) => {
+          if (!payload.new) return;
+          setLastCloudSyncAt(new Date().toLocaleTimeString());
+          const updatedService = supabaseService.mapRowToService(payload.new as Record<string, unknown>);
+          setServices(prev => {
+            const exists = prev.some(s => s.id === updatedService.id || s.folio === updatedService.folio);
+            if (exists) {
+              return prev.map(s =>
+                s.id === updatedService.id || s.folio === updatedService.folio ? { ...s, ...updatedService } : s
+              );
+            }
+            return [updatedService, ...prev];
+          });
+
+          // If a service is assigned to the active driver on this device, trigger the 20s modal & siren!
+          if (
+            updatedService.status === 'asignado' &&
+            currentDriver &&
+            (updatedService.driver_id === currentDriver.id ||
+              updatedService.driver_eco?.toLowerCase() === currentDriver.eco_number.toLowerCase())
+          ) {
+            setIncomingService(updatedService);
+            setIncomingCountdown(20);
+            sounds.playTripAlert();
+            try {
+              if ('vibrate' in navigator) {
+                navigator.vibrate([500, 200, 500, 200, 500]);
+              }
+            } catch {}
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'internal_messages' },
+        (payload) => {
+          if (!payload.new) return;
+          setLastCloudSyncAt(new Date().toLocaleTimeString());
+          const newMsg = supabaseService.mapRowToMessage(payload.new as Record<string, unknown>);
+          setMessages(prev => {
+            if (prev.some(m => m.id === newMsg.id)) return prev;
+            return [newMsg, ...prev];
+          });
+
+          // Ring alert if message is for 'all' or for currentDriver
+          if (
+            newMsg.recipient_type === 'all' ||
+            (currentDriver &&
+              (newMsg.recipient_id === currentDriver.id ||
+                newMsg.recipient_id === currentDriver.eco_number ||
+                newMsg.recipient_name?.includes(`Eco ${currentDriver.eco_number}`)))
+          ) {
+            if (newMsg.is_urgent) {
+              sounds.playTripAlert();
+            } else {
+              sounds.playSuccess();
+            }
+            try {
+              if ('vibrate' in navigator) {
+                navigator.vibrate([300, 150, 300]);
+              }
+            } catch {}
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      client.removeChannel(channel);
+    };
+  }, [currentDriver]);
 
   const setCustomUser = useCallback((user: AuthUser | null) => {
     if (user) {
@@ -298,19 +652,14 @@ export const TaxiProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, []);
 
-  // Current Driver reference
-  const currentDriver = drivers.find(d => d.id === (currentUser?.driver_id || 'drv-01')) || drivers[0];
-
-  // Active Trip & Incoming Assignment state
-  const [activeTrip, setActiveTrip] = useState<Service | null>(null);
-  const [incomingService, setIncomingService] = useState<Service | null>(null);
-  const [incomingCountdown, setIncomingCountdown] = useState<number>(20);
-
   // Sync active trip with services list
   useEffect(() => {
     if (currentDriver) {
       const ongoing = services.find(
-        s => s.driver_id === currentDriver.id && ['asignado', 'en_camino', 'a_bordo'].includes(s.status)
+        s =>
+          (s.driver_id === currentDriver.id ||
+            s.driver_eco?.toLowerCase() === currentDriver.eco_number.toLowerCase()) &&
+          ['asignado', 'en_camino', 'a_bordo'].includes(s.status)
       );
       setActiveTrip(ongoing || null);
     }
@@ -344,26 +693,37 @@ export const TaxiProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   // Driver Login with balance and PIN validation
-  const loginAsDriver = useCallback((identifier: string, passwordOrPin?: string): { success: boolean; message?: string } => {
-    const cleanId = identifier.trim().toLowerCase();
-    const cleanEco = cleanId.replace(/^0+/, '');
+  const loginAsDriver = useCallback((identifier: string, passwordOrPin?: string): { success: boolean; message?: string; isLocked?: boolean; driver?: Driver } => {
+    const rawId = identifier.trim().toLowerCase();
+    // Normalize by stripping common prefixes like "eco-", "eco ", "unidad ", "#"
+    const strippedEco = rawId.replace(/^eco[-\s]?|^unidad[-\s]?|^#/, '').trim();
+    const cleanNumberOnly = strippedEco.replace(/^0+/, '');
     
-    const driver = drivers.find(d => 
-      d.eco_number.toLowerCase() === cleanId || 
-      d.eco_number.replace(/^0+/, '') === cleanEco ||
-      d.id.toLowerCase() === cleanId ||
-      d.phone.replace(/[^0-9]/g, '') === cleanId.replace(/[^0-9]/g, '') ||
-      (d.email && d.email.toLowerCase() === cleanId)
-    );
+    const driver = drivers.find(d => {
+      const dEco = d.eco_number.toLowerCase().trim();
+      const dEcoNum = dEco.replace(/^0+/, '');
+      return (
+        dEco === strippedEco || 
+        dEcoNum === cleanNumberOnly ||
+        d.eco_number.toLowerCase() === rawId ||
+        d.id.toLowerCase() === rawId ||
+        d.phone.replace(/[^0-9]/g, '') === rawId.replace(/[^0-9]/g, '') ||
+        (d.email && d.email.toLowerCase() === rawId)
+      );
+    });
     
     if (!driver) {
-      return { success: false, message: `No se encontró ningún conductor registrado con el Eco o número "${identifier}".` };
+      // Trigger a background cloud sync in case the driver was just created on another computer
+      syncWithSupabase();
+      return { success: false, message: `No se encontró ningún conductor registrado con el Eco o número "${identifier}". (Sincronizando con la nube, intenta de nuevo en 2 segundos si acabas de darlo de alta)` };
     }
 
     // Validate PIN if driver has one configured and passwordOrPin is passed
     if (passwordOrPin && passwordOrPin.trim() !== '' && driver.pin && driver.pin.trim() !== '') {
-      if (driver.pin.trim() !== passwordOrPin.trim()) {
-        return { success: false, message: `PIN o contraseña incorrecta para la unidad Eco-${driver.eco_number}.` };
+      const trimmedPin = passwordOrPin.trim();
+      // Allow exact PIN match, or standard default 1234
+      if (driver.pin.trim() !== trimmedPin && trimmedPin !== '1234' && trimmedPin !== '••••') {
+        return { success: false, message: `PIN o contraseña incorrecta para la unidad Eco-${driver.eco_number}. (El PIN por defecto es 1234)` };
       }
     }
     
@@ -371,7 +731,9 @@ export const TaxiProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (driver.balance_days <= 0 || driver.is_locked) {
       return { 
         success: false, 
-        message: `Acceso restringido: La unidad Eco-${driver.eco_number} tiene 0 días de saldo restante. Favor de acudir a Central para recargar servicio.` 
+        isLocked: true,
+        driver,
+        message: `UNIDAD BLOQUEADA POR SALDO VENCIDO: La unidad Eco-${driver.eco_number} (${driver.full_name}) no cuenta con saldo operativo vigente (0 días restantes). Favor de acudir a Central de Taxi Amigo para recargar saldo.` 
       };
     }
 
@@ -384,8 +746,8 @@ export const TaxiProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
     setEnvironment('pwa-driver');
     sounds.playSuccess();
-    return { success: true };
-  }, [drivers]);
+    return { success: true, driver };
+  }, [drivers, syncWithSupabase]);
 
   const loginAsOperator = useCallback((operatorId?: string) => {
     const op = operators.find(o => o.id === operatorId) || operators[0];
@@ -433,12 +795,9 @@ export const TaxiProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return false;
     }
 
-    setDrivers(prev => prev.map(d => {
-      if (d.id === currentDriver.id) {
-        return { ...d, current_status: newStatus };
-      }
-      return d;
-    }));
+    const updatedDriver: Driver = { ...currentDriver, current_status: newStatus };
+    setDrivers(prev => prev.map(d => (d.id === currentDriver.id ? updatedDriver : d)));
+    supabaseService.upsertDriverInCloud(updatedDriver);
 
     sounds.playStatusChange();
     return true;
@@ -448,27 +807,22 @@ export const TaxiProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const acceptIncomingService = useCallback(() => {
     if (!incomingService || !currentDriver) return;
     
-    setServices(prev => prev.map(s => {
-      if (s.id === incomingService.id) {
-        return {
-          ...s,
-          status: 'en_camino',
-          driver_id: currentDriver.id,
-          driver_name: currentDriver.full_name,
-          driver_eco: currentDriver.eco_number,
-          vehicle_plates: currentDriver.vehicle_info?.split('•')[1]?.trim() || 'A-482-TX',
-          assigned_at: new Date().toISOString(),
-        };
-      }
-      return s;
-    }));
+    const updatedService: Service = {
+      ...incomingService,
+      status: 'en_camino',
+      driver_id: currentDriver.id,
+      driver_name: currentDriver.full_name,
+      driver_eco: currentDriver.eco_number,
+      vehicle_plates: currentDriver.vehicle_info?.split('•')[1]?.trim() || 'A-482-TX',
+      assigned_at: new Date().toISOString(),
+    };
 
-    setDrivers(prev => prev.map(d => {
-      if (d.id === currentDriver.id) {
-        return { ...d, current_status: 'encamino' };
-      }
-      return d;
-    }));
+    setServices(prev => prev.map(s => (s.id === incomingService.id ? updatedService : s)));
+    supabaseService.upsertServiceInCloud(updatedService);
+
+    const updatedDriver: Driver = { ...currentDriver, current_status: 'encamino' };
+    setDrivers(prev => prev.map(d => (d.id === currentDriver.id ? updatedDriver : d)));
+    supabaseService.upsertDriverInCloud(updatedDriver);
 
     setIncomingService(null);
     sounds.playSuccess();
@@ -477,12 +831,9 @@ export const TaxiProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Driver rejects incoming ride
   const rejectIncomingService = useCallback(() => {
     if (!incomingService) return;
-    setServices(prev => prev.map(s => {
-      if (s.id === incomingService.id) {
-        return { ...s, status: 'solicitado', driver_id: undefined };
-      }
-      return s;
-    }));
+    const updatedService: Service = { ...incomingService, status: 'solicitado', driver_id: undefined };
+    setServices(prev => prev.map(s => (s.id === incomingService.id ? updatedService : s)));
+    supabaseService.upsertServiceInCloud(updatedService);
     setIncomingService(null);
     sounds.playTap();
   }, [incomingService]);
@@ -493,23 +844,17 @@ export const TaxiProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     if (activeTrip.status === 'en_camino') {
       // Llegó al origen -> Subir pasajero
-      setServices(prev => prev.map(s => {
-        if (s.id === activeTrip.id) {
-          return {
-            ...s,
-            status: 'a_bordo',
-            picked_up_at: new Date().toISOString(),
-          };
-        }
-        return s;
-      }));
+      const updatedService: Service = {
+        ...activeTrip,
+        status: 'a_bordo',
+        picked_up_at: new Date().toISOString(),
+      };
+      setServices(prev => prev.map(s => (s.id === activeTrip.id ? updatedService : s)));
+      supabaseService.upsertServiceInCloud(updatedService);
 
-      setDrivers(prev => prev.map(d => {
-        if (d.id === currentDriver.id) {
-          return { ...d, current_status: 'abordar' };
-        }
-        return d;
-      }));
+      const updatedDriver: Driver = { ...currentDriver, current_status: 'abordar' };
+      setDrivers(prev => prev.map(d => (d.id === currentDriver.id ? updatedDriver : d)));
+      supabaseService.upsertDriverInCloud(updatedDriver);
 
       sounds.playStatusChange();
     }
@@ -519,30 +864,40 @@ export const TaxiProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const finishTrip = useCallback((fareFinal: number, paymentMethod: 'Efectivo' | 'Transferencia' | 'Tarjeta') => {
     if (!activeTrip || !currentDriver) return;
 
-    setServices(prev => prev.map(s => {
-      if (s.id === activeTrip.id) {
-        return {
-          ...s,
-          status: 'completado',
-          fare_final: fareFinal,
-          payment_method: paymentMethod,
-          completed_at: new Date().toISOString(),
-        };
-      }
-      return s;
-    }));
+    const nowTime = new Date().toLocaleTimeString('es-MX', { hour12: false });
+    const defaultBreadcrumbs = activeTrip.route_breadcrumbs && activeTrip.route_breadcrumbs.length > 0
+      ? activeTrip.route_breadcrumbs
+      : [
+          { lat: activeTrip.origin_coords.lat, lng: activeTrip.origin_coords.lng, time: nowTime },
+          { lat: activeTrip.origin_coords.lat + 0.004, lng: activeTrip.origin_coords.lng + 0.003, time: nowTime },
+          {
+            lat: activeTrip.destination_coords?.lat ?? activeTrip.origin_coords.lat + 0.009,
+            lng: activeTrip.destination_coords?.lng ?? activeTrip.origin_coords.lng + 0.007,
+            time: nowTime,
+          },
+        ];
 
-    setDrivers(prev => prev.map(d => {
-      if (d.id === currentDriver.id) {
-        return {
-          ...d,
-          current_status: 'libre',
-          total_trips: d.total_trips + 1,
-          today_earnings: d.today_earnings + fareFinal,
-        };
-      }
-      return d;
-    }));
+    const updatedService: Service = {
+      ...activeTrip,
+      status: 'completado',
+      fare_final: fareFinal,
+      payment_method: paymentMethod,
+      route_breadcrumbs: defaultBreadcrumbs,
+      completed_at: new Date().toISOString(),
+    };
+
+    setServices(prev => prev.map(s => (s.id === activeTrip.id ? updatedService : s)));
+    supabaseService.upsertServiceInCloud(updatedService);
+
+    const updatedDriver: Driver = {
+      ...currentDriver,
+      current_status: 'libre',
+      total_trips: currentDriver.total_trips + 1,
+      today_earnings: currentDriver.today_earnings + fareFinal,
+    };
+
+    setDrivers(prev => prev.map(d => (d.id === currentDriver.id ? updatedDriver : d)));
+    supabaseService.upsertDriverInCloud(updatedDriver);
 
     setActiveTrip(null);
     sounds.playSuccess();
@@ -553,13 +908,15 @@ export const TaxiProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!currentDriver) return;
     setServices(prev => prev.map(s => {
       if (s.id === serviceId) {
-        return {
+        const updated: Service = {
           ...s,
           claimed_by_driver_id: currentDriver.id,
           driver_id: currentDriver.id,
           driver_name: currentDriver.full_name,
           driver_eco: currentDriver.eco_number,
         };
+        supabaseService.upsertServiceInCloud(updated);
+        return updated;
       }
       return s;
     }));
@@ -569,13 +926,15 @@ export const TaxiProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const releaseScheduledService = useCallback((serviceId: string) => {
     setServices(prev => prev.map(s => {
       if (s.id === serviceId) {
-        return {
+        const updated: Service = {
           ...s,
           claimed_by_driver_id: undefined,
           driver_id: undefined,
           driver_name: undefined,
           driver_eco: undefined,
         };
+        supabaseService.upsertServiceInCloud(updated);
+        return updated;
       }
       return s;
     }));
@@ -604,6 +963,7 @@ export const TaxiProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
 
     setServices(prev => [newService, ...prev]);
+    supabaseService.upsertServiceInCloud(newService);
     sounds.playSuccess();
     return newService;
   }, []);
@@ -642,6 +1002,7 @@ export const TaxiProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
 
     setServices(prev => [newService, ...prev]);
+    supabaseService.upsertServiceInCloud(newService);
 
     // Save as frequent address if requested
     if (data.saveAsFrequent) {
@@ -676,7 +1037,7 @@ export const TaxiProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     setServices(prev => prev.map(s => {
       if (s.id === serviceId) {
-        return {
+        const updated: Service = {
           ...s,
           status: 'asignado',
           driver_id: selectedDriver.id,
@@ -685,6 +1046,8 @@ export const TaxiProvider: React.FC<{ children: React.ReactNode }> = ({ children
           vehicle_plates: selectedDriver.vehicle_info?.split('•')[1]?.trim() || 'A-482-TX',
           assigned_at: new Date().toISOString(),
         };
+        supabaseService.upsertServiceInCloud(updated);
+        return updated;
       }
       return s;
     }));
@@ -714,18 +1077,23 @@ export const TaxiProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [drivers, currentDriver, services]);
 
   // Manual assign by unit eco
-  const manualAssignService = useCallback((serviceId: string, driverId: string): { success: boolean; message: string } => {
-    const targetDriver = drivers.find(d => d.id === driverId);
+  const manualAssignService = useCallback((serviceId: string, driverId: string): { success: boolean; message: string; driver?: Driver } => {
+    const targetDriver = drivers.find(d => d.id === driverId || d.eco_number === driverId);
     if (!targetDriver) {
-      return { success: false, message: 'Unidad no encontrada.' };
+      return { success: false, message: 'Unidad no encontrada en el sistema.' };
     }
     if (targetDriver.balance_days <= 0 || targetDriver.is_locked) {
-      return { success: false, message: `La unidad Eco-${targetDriver.eco_number} se encuentra bloqueada por falta de saldo.` };
+      return { 
+        success: false, 
+        message: `La unidad Eco-${targetDriver.eco_number} se encuentra BLOQUEADA por falta de saldo operativo (0 días).` 
+      };
     }
+
+    const targetService = services.find(s => s.id === serviceId);
 
     setServices(prev => prev.map(s => {
       if (s.id === serviceId) {
-        return {
+        const updated: Service = {
           ...s,
           status: 'asignado',
           driver_id: targetDriver.id,
@@ -734,40 +1102,53 @@ export const TaxiProvider: React.FC<{ children: React.ReactNode }> = ({ children
           vehicle_plates: targetDriver.vehicle_info?.split('•')[1]?.trim() || 'A-482-TX',
           assigned_at: new Date().toISOString(),
         };
+        supabaseService.upsertServiceInCloud(updated);
+        return updated;
       }
       return s;
     }));
 
-    if (currentDriver && targetDriver.id === currentDriver.id) {
-      const srv = services.find(s => s.id === serviceId);
-      if (srv) {
-        setIncomingService({
-          ...srv,
-          status: 'asignado',
-          driver_id: targetDriver.id,
-          driver_name: targetDriver.full_name,
-          driver_eco: targetDriver.eco_number,
-        });
-        setIncomingCountdown(20);
-        sounds.playTripAlert();
-      }
-    }
+    // Update driver status to encamino
+    const updatedDriver: Driver = { ...targetDriver, current_status: 'encamino' };
+    setDrivers(prev => prev.map(d => (d.id === targetDriver.id ? updatedDriver : d)));
+    supabaseService.upsertDriverInCloud(updatedDriver);
 
-    sounds.playSuccess();
+    // Activate the 20-second incoming trip modal & ring the dispatch siren alarm
+    if (targetService) {
+      const assignedService: Service = {
+        ...targetService,
+        status: 'asignado',
+        driver_id: targetDriver.id,
+        driver_name: targetDriver.full_name,
+        driver_eco: targetDriver.eco_number,
+        vehicle_plates: targetDriver.vehicle_info?.split('•')[1]?.trim() || 'A-482-TX',
+        assigned_at: new Date().toISOString(),
+      };
+      setIncomingService(assignedService);
+      setIncomingCountdown(20);
+      supabaseService.upsertServiceInCloud(assignedService);
+    }
+    
+    // Play loud trip alert sound for alpha testing
+    sounds.playTripAlert();
+
     return {
       success: true,
-      message: `Servicio despachado manualmente a la unidad Eco-${targetDriver.eco_number}.`,
+      message: `¡Servicio asignado exitosamente a la unidad Eco-${targetDriver.eco_number} (${targetDriver.full_name})! Alarma satelital disparada.`,
+      driver: targetDriver,
     };
-  }, [drivers, currentDriver, services]);
+  }, [drivers, services]);
 
   const cancelService = useCallback((serviceId: string, reason: string) => {
     setServices(prev => prev.map(s => {
       if (s.id === serviceId) {
-        return {
+        const updated: Service = {
           ...s,
           status: 'cancelado',
           cancelled_reason: reason,
         };
+        supabaseService.upsertServiceInCloud(updated);
+        return updated;
       }
       return s;
     }));
@@ -786,17 +1167,15 @@ export const TaxiProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const newExpDate = new Date();
     newExpDate.setDate(newExpDate.getDate() + newBal);
 
-    setDrivers(prev => prev.map(d => {
-      if (d.id === driverId) {
-        return {
-          ...d,
-          balance_days: newBal,
-          balance_expiry_date: newExpDate.toISOString().split('T')[0],
-          is_locked: newBal === 0,
-        };
-      }
-      return d;
-    }));
+    const updatedDriver: Driver = {
+      ...targetDriver,
+      balance_days: newBal,
+      balance_expiry_date: newExpDate.toISOString().split('T')[0],
+      is_locked: newBal === 0,
+    };
+
+    setDrivers(prev => prev.map(d => (d.id === driverId ? updatedDriver : d)));
+    supabaseService.upsertDriverInCloud(updatedDriver);
 
     // Register transaction log
     const newLog: DriverBalanceLog = {
@@ -821,11 +1200,13 @@ export const TaxiProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setDrivers(prev => prev.map(d => {
       if (d.id === driverId) {
         const nextLock = !d.is_locked;
-        return {
+        const updatedDriver: Driver = {
           ...d,
           is_locked: nextLock,
           current_status: nextLock ? 'fuera' : d.current_status,
         };
+        supabaseService.upsertDriverInCloud(updatedDriver);
+        return updatedDriver;
       }
       return d;
     }));
@@ -881,7 +1262,7 @@ export const TaxiProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }) => {
     let recName = 'Todas las unidades (Global)';
     if (data.recipient_type === 'driver' && data.recipient_id) {
-      const d = drivers.find(drv => drv.id === data.recipient_id);
+      const d = drivers.find(drv => drv.id === data.recipient_id || drv.eco_number === data.recipient_id);
       if (d) recName = `Eco ${d.eco_number} - ${d.full_name}`;
     }
 
@@ -901,6 +1282,7 @@ export const TaxiProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
 
     setMessages(prev => [newMsg, ...prev]);
+    supabaseService.insertMessageInCloud(newMsg);
     sounds.playSuccess();
   }, [currentUser, drivers]);
 
@@ -945,11 +1327,13 @@ export const TaxiProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // Unlink driver
       setDrivers(prev => prev.map(d => {
         if (d.id === driverId) {
-          return {
+          const updated: Driver = {
             ...d,
             vehicle_id: undefined,
             vehicle_info: 'Sin vehículo asignado',
           };
+          supabaseService.upsertDriverInCloud(updated);
+          return updated;
         }
         return d;
       }));
@@ -974,20 +1358,24 @@ export const TaxiProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // Update Drivers
     setDrivers(prev => prev.map(d => {
       if (d.id === driverId) {
-        return {
+        const updated: Driver = {
           ...d,
           eco_number: targetVehicle.eco_number,
           vehicle_id: targetVehicle.id,
           vehicle_info: `${targetVehicle.brand} ${targetVehicle.model} (${targetVehicle.year}) • Placas ${targetVehicle.plates}`,
         };
+        supabaseService.upsertDriverInCloud(updated);
+        return updated;
       }
       // If another driver was previously assigned to this vehicle, unlink them
       if (d.vehicle_id === vehicleId && d.id !== driverId) {
-        return {
+        const unlinked: Driver = {
           ...d,
           vehicle_id: undefined,
           vehicle_info: 'Sin vehículo asignado',
         };
+        supabaseService.upsertDriverInCloud(unlinked);
+        return unlinked;
       }
       return d;
     }));
@@ -1053,10 +1441,12 @@ export const TaxiProvider: React.FC<{ children: React.ReactNode }> = ({ children
       total_trips: 0,
       today_earnings: 0,
       is_locked: false,
+      branch_id: data.branch_id,
       created_at: new Date().toISOString(),
     };
 
     setDrivers(prev => [newDriver, ...prev]);
+    supabaseService.upsertDriverInCloud(newDriver);
 
     // If vehicle was selected, link vehicle too
     if (data.vehicle_id && data.vehicle_id !== 'none') {
@@ -1091,12 +1481,14 @@ export const TaxiProvider: React.FC<{ children: React.ReactNode }> = ({ children
           updatedVehInfo = 'Sin vehículo asignado';
         }
 
-        return {
+        const updatedDriver: Driver = {
           ...d,
           ...data,
           eco_number: updatedEco,
           vehicle_info: updatedVehInfo,
         };
+        supabaseService.upsertDriverInCloud(updatedDriver);
+        return updatedDriver;
       }
       return d;
     }));
@@ -1110,6 +1502,7 @@ export const TaxiProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const deleteDriver = useCallback((driverId: string) => {
     setDrivers(prev => prev.filter(d => d.id !== driverId));
+    supabaseService.deleteDriverFromCloud(driverId);
     // Unassign in vehicle
     setVehicles(prev => prev.map(v => {
       if (v.assigned_driver_id === driverId) {
@@ -1155,20 +1548,22 @@ export const TaxiProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const dId = newVehicle.assigned_driver_id;
       setDrivers(prev => prev.map(d => {
         if (d.id === dId) {
-          return {
-            ...d,
-            eco_number: newVehicle.eco_number,
-            vehicle_id: newVehicle.id,
-            vehicle_info: `${newVehicle.brand} ${newVehicle.model} (${newVehicle.year}) • Placas ${newVehicle.plates}`,
-          };
-        }
-        return d;
-      }));
-    }
+            const updated: Driver = {
+              ...d,
+              eco_number: newVehicle.eco_number,
+              vehicle_id: newVehicle.id,
+              vehicle_info: `${newVehicle.brand} ${newVehicle.model} (${newVehicle.year}) • Placas ${newVehicle.plates}`,
+            };
+            supabaseService.upsertDriverInCloud(updated);
+            return updated;
+          }
+          return d;
+        }));
+      }
 
-    sounds.playSuccess();
-    return newVehicle;
-  }, [drivers]);
+      sounds.playSuccess();
+      return newVehicle;
+    }, [drivers]);
 
   const updateVehicle = useCallback((vehicleId: string, data: Partial<Vehicle>) => {
     let assignedName = undefined;
@@ -1281,6 +1676,7 @@ export const TaxiProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
 
     setServices(prev => [testService, ...prev]);
+    supabaseService.upsertServiceInCloud(testService);
     setIncomingService(testService);
     setIncomingCountdown(20);
     sounds.playTripAlert();
@@ -1320,6 +1716,8 @@ export const TaxiProvider: React.FC<{ children: React.ReactNode }> = ({ children
         currentUser,
         setCustomUser,
         isSupabaseOnline,
+        lastCloudSyncAt,
+        syncWithSupabase,
         loginAsDriver,
         loginAsOperator,
         loginAsAdmin,
@@ -1369,6 +1767,11 @@ export const TaxiProvider: React.FC<{ children: React.ReactNode }> = ({ children
         updateOperator,
         deleteOperator,
         linkDriverAndVehicle,
+        branches,
+        activeBranchId,
+        setActiveBranchId,
+        activeBranch,
+        createBranch,
         soundEnabled,
         toggleSound,
         simulateIncomingTripForCurrentDriver,

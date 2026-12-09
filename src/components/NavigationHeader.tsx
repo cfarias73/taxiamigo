@@ -12,11 +12,14 @@ import {
   UserCheck, 
   LogOut, 
   Layers,
-  Database
+  Database,
+  Building2,
+  FileDown
 } from 'lucide-react';
 import { useTaxi } from '../context/TaxiContext';
 import { PWAInstallButton } from './PWAInstallButton';
 import { SupabaseConfigModal } from './SupabaseConfigModal';
+import { downloadClientReportPdf } from '../utils/generateClientReportPdf';
 
 export const NavigationHeader: React.FC = () => {
   const {
@@ -36,6 +39,9 @@ export const NavigationHeader: React.FC = () => {
     toggleSound,
     simulateIncomingTripForCurrentDriver,
     simulateNewCustomerCall,
+    branches,
+    activeBranchId,
+    setActiveBranchId,
   } = useTaxi();
 
   const [isSupabaseModalOpen, setIsSupabaseModalOpen] = useState<boolean>(false);
@@ -192,6 +198,16 @@ export const NavigationHeader: React.FC = () => {
             </button>
           )}
 
+          {/* Direct PDF Download Button for Client Alpha Report */}
+          <button
+            onClick={downloadClientReportPdf}
+            title="Descargar Informe Oficial de Ajustes y Correcciones (Ronda 1 + Ronda 2) en PDF"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-sm shrink-0 cursor-pointer"
+          >
+            <FileDown className="w-3.5 h-3.5" />
+            <span>Informe PDF</span>
+          </button>
+
           {/* Supabase Auth & Cloud Button */}
           <button
             onClick={() => setIsSupabaseModalOpen(true)}
@@ -216,6 +232,24 @@ export const NavigationHeader: React.FC = () => {
             {soundEnabled ? <Volume2 className="w-4 h-4 text-emerald-400" /> : <VolumeX className="w-4 h-4 text-slate-500" />}
           </button>
 
+          {/* Branch Selector (Master Profile / Multi-Sucursal) - Always visible */}
+          <div className="flex items-center gap-1.5 bg-slate-950/90 px-2.5 py-1.5 rounded-lg border border-amber-500/40 text-xs shadow">
+            <Building2 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <select
+              value={activeBranchId}
+              onChange={e => setActiveBranchId(e.target.value)}
+              className="bg-transparent text-[11px] text-amber-400 font-bold focus:outline-none cursor-pointer"
+              title="Filtrar por sucursal activa o ver todas bajo el Perfil Maestro"
+            >
+              <option value="all" className="bg-slate-900 text-white">🌐 Todas (Perfil Maestro)</option>
+              {branches.map(b => (
+                <option key={b.id} value={b.id} className="bg-slate-900 text-white">
+                  📍 {b.name} ({b.code})
+                </option>
+              ))}
+            </select>
+          </div>
+
           {/* PWA Install Button */}
           <PWAInstallButton variant="header" />
 
@@ -225,11 +259,18 @@ export const NavigationHeader: React.FC = () => {
               <UserCheck className="w-3.5 h-3.5 text-amber-400" />
               <span className="max-w-[100px] truncate">{currentUser?.name?.split(' ')[0] || 'Usuario'}</span>
             </button>
-            <div className="absolute right-0 mt-1 w-52 bg-slate-900 border border-slate-800 rounded-xl shadow-2xl p-2 hidden group-hover:block z-50">
+            <div className="absolute right-0 mt-1 w-56 bg-slate-900 border border-slate-800 rounded-xl shadow-2xl p-2 hidden group-hover:block z-50">
               <div className="px-2 py-1.5 border-b border-slate-800 mb-1 text-[11px]">
                 <p className="font-bold text-white truncate">{currentUser?.name}</p>
                 <p className="text-slate-400 capitalize">{currentUser?.role}</p>
               </div>
+              <button
+                onClick={() => loginAsDriver('10153')}
+                className="w-full text-left px-2 py-1.5 rounded text-xs hover:bg-slate-800 text-amber-300 font-semibold flex items-center justify-between"
+              >
+                <span>Luis Alan (Eco 10153)</span>
+                <span className="text-[10px] text-emerald-400 font-mono">7 días</span>
+              </button>
               <button
                 onClick={() => loginAsDriver('14')}
                 className="w-full text-left px-2 py-1.5 rounded text-xs hover:bg-slate-800 text-slate-300 flex items-center justify-between"

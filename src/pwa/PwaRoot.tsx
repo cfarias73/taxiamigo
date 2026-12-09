@@ -59,6 +59,46 @@ export const PwaRoot: React.FC = () => {
 
           {/* 3. Quick Floating Actions: SOS & Camera Button */}
           <PwaFloatingActions onOpenCamera={() => setCameraModalOpen(true)} />
+
+          {/* Red Warning Banner when Unit is Locked / 0 Balance Days */}
+          {currentDriver && (currentDriver.balance_days <= 0 || currentDriver.is_locked) && (
+            <div className="absolute inset-x-3 bottom-20 z-40 p-4 rounded-3xl bg-gradient-to-b from-red-950/95 via-slate-900/95 to-red-950/95 border-2 border-red-500 shadow-2xl backdrop-blur-md text-white animate-in slide-in-from-bottom">
+              <div className="flex items-center gap-3 mb-2">
+                <div className="w-9 h-9 rounded-xl bg-red-600 flex items-center justify-center font-black animate-pulse shadow">
+                  🛑
+                </div>
+                <div>
+                  <h4 className="text-xs font-black uppercase tracking-wider text-red-400">
+                    UNIDAD BLOQUEADA POR SALDO VENCIDO
+                  </h4>
+                  <p className="text-[10px] text-slate-300 font-mono">
+                    Eco-{currentDriver.eco_number} • Saldo: 0 Días Disponibles
+                  </p>
+                </div>
+              </div>
+              <p className="text-[11px] text-red-100 leading-snug mb-3">
+                Tu unidad se encuentra suspendida de la recepción de viajes satelitales y radiofrecuencia por saldo agotado. Favor de acudir a Central para recargar.
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setAuthModalOpen(true)}
+                  className="py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200"
+                >
+                  Cambiar Unidad
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    alert('Central Taxi Amigo: Tel. 55-5555-2644 (AMIGO) • Horario de caja: 24 Horas');
+                  }}
+                  className="py-2 px-3 rounded-xl bg-red-600 hover:bg-red-500 text-xs font-black text-white uppercase shadow"
+                >
+                  Llamar Central
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* 4. Active Trip Workflow Card (En camino -> Llegué -> A Bordo / Taxímetro -> Finalizar) */}
