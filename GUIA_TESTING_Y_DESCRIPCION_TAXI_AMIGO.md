@@ -2,7 +2,7 @@
 
 ---
 
-## 1. Descripción General del Proyecto
+## 1. Descripción General del Proyecto.
 
 **Taxi Amigo** es una plataforma integral diseñada específicamente para bases de radio-taxis y empresas de transporte concesionado. Su objetivo es modernizar la operación tradicional de radiofrecuencia mediante una arquitectura digital que combina:
 
