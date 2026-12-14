@@ -1,4 +1,4 @@
-const CACHE_NAME = 'taxi-amigo-v3';
+const CACHE_NAME = 'taxi-amigo-v4';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',

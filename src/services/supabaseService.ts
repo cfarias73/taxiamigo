@@ -235,6 +235,7 @@ export const supabaseService = {
       id: d.id,
       profile_id: d.profile_id || `prof-${d.id}`,
       eco_number: String(d.eco_number),
+      branch_id: d.branch_id || 'suc-xalapa',
       full_name: d.full_name,
       phone: d.phone || '',
       email: d.email || null,
@@ -245,8 +246,8 @@ export const supabaseService = {
       balance_days: Number(d.balance_days ?? 15),
       balance_expiry_date: d.balance_expiry_date || '2028-12-31',
       current_status: d.current_status || 'libre',
-      current_lat: Number(d.current_lat || 19.4326),
-      current_lng: Number(d.current_lng || -99.1332),
+      current_lat: Number(d.current_lat || 19.5438),
+      current_lng: Number(d.current_lng || -96.9102),
       heading: Number(d.heading || 0),
       vehicle_id: d.vehicle_id || null,
       vehicle_info: d.vehicle_info || 'Taxi Amigo Oficial',
@@ -267,8 +268,8 @@ export const supabaseService = {
       origin_address: r.origin_address || '',
       origin_between_streets: r.origin_between_streets || '',
       origin_coords: {
-        lat: Number(r.origin_lat || 19.4326),
-        lng: Number(r.origin_lng || -99.1332),
+        lat: Number(r.origin_lat || 19.5438),
+        lng: Number(r.origin_lng || -96.9102),
       },
       destination_address: r.destination_address || undefined,
       destination_coords: r.destination_lat && r.destination_lng ? {
@@ -300,12 +301,13 @@ export const supabaseService = {
     return {
       id: s.id,
       folio: s.folio,
+      branch_id: s.branch_id || 'suc-xalapa',
       client_name: s.client_name,
       client_phone: s.client_phone || '',
       origin_address: s.origin_address,
       origin_between_streets: s.origin_between_streets || '',
-      origin_lat: Number(s.origin_coords?.lat || 19.4326),
-      origin_lng: Number(s.origin_coords?.lng || -99.1332),
+      origin_lat: Number(s.origin_coords?.lat || 19.5438),
+      origin_lng: Number(s.origin_coords?.lng || -96.9102),
       destination_address: s.destination_address || null,
       destination_lat: s.destination_coords?.lat ? Number(s.destination_coords.lat) : null,
       destination_lng: s.destination_coords?.lng ? Number(s.destination_coords.lng) : null,
@@ -313,12 +315,20 @@ export const supabaseService = {
       status: s.status || 'solicitado',
       driver_id: s.driver_id || null,
       driver_name: s.driver_name || null,
-      driver_eco: s.driver_eco || null,
+      driver_eco: s.driver_eco ? String(s.driver_eco) : null,
+      vehicle_plates: s.vehicle_plates || null,
       fare_estimated: Number(s.fare_estimated || 60),
+      fare_final: s.fare_final ? Number(s.fare_final) : null,
       payment_method: s.payment_method || 'Efectivo',
+      operator_id: s.operator_id || 'op-01',
+      operator_name: s.operator_name || 'Central Taxi Amigo',
       notes: s.notes || null,
       is_scheduled: Boolean(s.status === 'agendado' || s.scheduled_for),
       scheduled_datetime: s.scheduled_for || null,
+      route_breadcrumbs: Array.isArray(s.route_breadcrumbs) ? s.route_breadcrumbs : null,
+      assigned_at: s.assigned_at || null,
+      completed_at: s.completed_at || null,
+      cancelled_reason: s.cancelled_reason || null,
       created_at: s.created_at || new Date().toISOString(),
     };
   },
@@ -346,6 +356,9 @@ export const supabaseService = {
       id: m.id,
       sender_name: m.sender_name || 'Central Taxi Amigo',
       recipient: m.recipient_type === 'driver' && m.recipient_id ? m.recipient_id : 'all',
+      recipient_type: m.recipient_type || 'all',
+      recipient_id: m.recipient_id || null,
+      recipient_name: m.recipient_name || null,
       subject: m.subject || 'Aviso de Central',
       body: m.message || '',
       is_urgent: Boolean(m.is_urgent),
@@ -381,7 +394,8 @@ export const supabaseService = {
     const client = getSupabase();
     if (!client) return;
     try {
-      await client.from('drivers').upsert(this.mapDriverToRow(driver), { onConflict: 'id' });
+      const { error } = await client.from('drivers').upsert(this.mapDriverToRow(driver), { onConflict: 'id' });
+      if (error) console.warn('Supabase upsertDriverInCloud error:', error.message);
     } catch (e) {
       console.warn('Supabase upsertDriverInCloud warning:', e);
     }
@@ -392,7 +406,8 @@ export const supabaseService = {
     if (!client || !drivers.length) return;
     try {
       const rows = drivers.map(d => this.mapDriverToRow(d));
-      await client.from('drivers').upsert(rows, { onConflict: 'id' });
+      const { error } = await client.from('drivers').upsert(rows, { onConflict: 'id' });
+      if (error) console.warn('Supabase seedDriversToCloud error:', error.message);
     } catch (e) {
       console.warn('Supabase seedDriversToCloud warning:', e);
     }
@@ -402,19 +417,26 @@ export const supabaseService = {
     const client = getSupabase();
     if (!client) return;
     try {
-      await client.from('drivers').delete().eq('id', driverId);
+      const { error } = await client.from('drivers').delete().eq('id', driverId);
+      if (error) console.warn('Supabase deleteDriverFromCloud error:', error.message);
     } catch (e) {
       console.warn('Supabase deleteDriverFromCloud warning:', e);
     }
   },
 
-  async upsertServiceInCloud(service: any) {
+  async upsertServiceInCloud(service: any): Promise<boolean> {
     const client = getSupabase();
-    if (!client) return;
+    if (!client) return false;
     try {
-      await client.from('services').upsert(this.mapServiceToRow(service), { onConflict: 'id' });
+      const { error } = await client.from('services').upsert(this.mapServiceToRow(service), { onConflict: 'id' });
+      if (error) {
+        console.warn('Supabase upsertServiceInCloud error:', error.message);
+        return false;
+      }
+      return true;
     } catch (e) {
       console.warn('Supabase upsertServiceInCloud warning:', e);
+      return false;
     }
   },
 
@@ -422,9 +444,24 @@ export const supabaseService = {
     const client = getSupabase();
     if (!client) return;
     try {
-      await client.from('internal_messages').upsert(this.mapMessageToRow(message), { onConflict: 'id' });
+      const { error } = await client.from('internal_messages').upsert(this.mapMessageToRow(message), { onConflict: 'id' });
+      if (error) console.warn('Supabase insertMessageInCloud error:', error.message);
     } catch (e) {
       console.warn('Supabase insertMessageInCloud warning:', e);
+    }
+  },
+
+  async markMessageAsReadInCloud(messageId: string) {
+    const client = getSupabase();
+    if (!client) return;
+    try {
+      const { error } = await client
+        .from('internal_messages')
+        .update({ is_read: true })
+        .eq('id', messageId);
+      if (error) console.warn('Supabase markMessageAsReadInCloud error:', error.message);
+    } catch (e) {
+      console.warn('Supabase markMessageAsReadInCloud warning:', e);
     }
   },
 };

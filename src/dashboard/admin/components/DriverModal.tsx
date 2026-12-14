@@ -1,12 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { X, UserPlus, UserCheck, Car, Shield, Calendar, Phone, MapPin, CreditCard, KeyRound, Mail } from 'lucide-react';
-import { Driver, Vehicle } from '../../../types';
+import { X, UserPlus, UserCheck, Car, Shield, Calendar, Phone, MapPin, CreditCard, KeyRound, Mail, Building2 } from 'lucide-react';
+import { Driver, Vehicle, Branch } from '../../../types';
 
 interface DriverModalProps {
   isOpen: boolean;
   onClose: () => void;
   driverToEdit: Driver | null;
   vehicles: Vehicle[];
+  branches?: Branch[];
+  defaultBranchId?: string;
   onSave: (data: Partial<Driver>) => void;
 }
 
@@ -15,6 +17,8 @@ export const DriverModal: React.FC<DriverModalProps> = ({
   onClose,
   driverToEdit,
   vehicles,
+  branches = [],
+  defaultBranchId = 'suc-xalapa',
   onSave,
 }) => {
   const [fullName, setFullName] = useState('');
@@ -27,6 +31,7 @@ export const DriverModal: React.FC<DriverModalProps> = ({
   const [address, setAddress] = useState('');
   const [selectedVehicleId, setSelectedVehicleId] = useState<string>('none');
   const [balanceDays, setBalanceDays] = useState<number>(15);
+  const [branchId, setBranchId] = useState<string>(defaultBranchId);
 
   useEffect(() => {
     if (driverToEdit) {
@@ -40,9 +45,10 @@ export const DriverModal: React.FC<DriverModalProps> = ({
       setAddress(driverToEdit.address || '');
       setSelectedVehicleId(driverToEdit.vehicle_id || 'none');
       setBalanceDays(driverToEdit.balance_days);
+      setBranchId(driverToEdit.branch_id || defaultBranchId);
     } else {
       setFullName('');
-      setPhone('55 ');
+      setPhone('228 ');
       setEmail('');
       setPin('1234');
       setEcoNumber('');
@@ -51,8 +57,9 @@ export const DriverModal: React.FC<DriverModalProps> = ({
       setAddress('');
       setSelectedVehicleId('none');
       setBalanceDays(15);
+      setBranchId(defaultBranchId === 'all' ? 'suc-xalapa' : defaultBranchId);
     }
-  }, [driverToEdit, isOpen]);
+  }, [driverToEdit, isOpen, defaultBranchId]);
 
   // When a vehicle is selected in dropdown, auto-fill eco number
   const handleVehicleSelect = (vId: string) => {
@@ -85,6 +92,7 @@ export const DriverModal: React.FC<DriverModalProps> = ({
       address: address.trim(),
       vehicle_id: selectedVehicleId,
       balance_days: Number(balanceDays),
+      branch_id: branchId || 'suc-xalapa',
     });
 
     onClose();
@@ -149,6 +157,27 @@ export const DriverModal: React.FC<DriverModalProps> = ({
               />
             </div>
           </div>
+
+          {/* Sucursal / Plaza */}
+          {branches.length > 0 && (
+            <div>
+              <label className="text-xs font-bold text-slate-300 block mb-1 flex items-center gap-1">
+                <Building2 className="w-3.5 h-3.5 text-amber-400" />
+                <span>Sucursal / Plaza Operativa *</span>
+              </label>
+              <select
+                value={branchId}
+                onChange={e => setBranchId(e.target.value)}
+                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-amber-300 font-bold focus:border-amber-400 focus:outline-none"
+              >
+                {branches.map(b => (
+                  <option key={b.id} value={b.id}>
+                    {b.name} ({b.code})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {/* Accesos de Seguridad para PWA (PIN y Correo) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-amber-400/5 p-3.5 rounded-2xl border border-amber-400/20">

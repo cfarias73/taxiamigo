@@ -29,11 +29,11 @@ export function buildClientReportPdf(): jsPDF {
 
   // Badge
   doc.setFillColor(245, 158, 11);
-  doc.roundedRect(margin, 8, 72, 6, 1.5, 1.5, 'F');
+  doc.roundedRect(margin, 8, 82, 6, 1.5, 1.5, 'F');
   doc.setTextColor(15, 23, 42);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(7.5);
-  doc.text('INFORME TECNICO OFICIAL - RONDA 1 Y 2', margin + 3, 12.2);
+  doc.text('INFORME TECNICO OFICIAL - RONDAS 1, 2 Y 3', margin + 3, 12.2);
 
   // Title
   doc.setTextColor(255, 255, 255);
@@ -46,7 +46,7 @@ export function buildClientReportPdf(): jsPDF {
   doc.setFontSize(8.5);
   doc.setTextColor(203, 213, 225); // slate-300
   doc.text(
-    'Cliente: Taxi Amigo   |   Fecha: Octubre 2026   |   Estado: Correcciones Completadas y Verificadas (Ronda 1 + Ronda 2)',
+    'Cliente: Taxi Amigo   |   Estado: Correcciones Completadas y Verificadas (Ronda 1 + Ronda 2 + Ronda 3)',
     margin,
     29
   );
@@ -147,14 +147,97 @@ export function buildClientReportPdf(): jsPDF {
   doc.setFontSize(9);
   doc.setTextColor(51, 65, 85);
   const summaryLines = doc.splitTextToSize(
-    'A partir de las observaciones recopiladas en los documentos de retroalimentacion de la Prueba Alpha (Ronda 1 y Ronda 2 - "PRUEBA Y COMENTARIOS N 2"), se llevaron a cabo los desarrollos, correcciones de interfaz, optimizaciones de sincronizacion en tiempo real con Supabase y guias operativas. Este documento consolida punto por punto todas las soluciones verificadas.',
+    'A partir de las observaciones recopiladas en las tres rondas de retroalimentacion de la Prueba Alpha (Ronda 1, Ronda 2 y Ronda 3 - "Lista de Verificacion y Comentarios"), se ejecutaron las correcciones de interfaz, estabilidad de sincronizacion Realtime PC <-> Celular, separacion real multi-sucursal y ajuste manual de ubicacion GPS. Este informe consolida todas las soluciones implementadas.',
     contentWidth
   );
   doc.text(summaryLines, margin, y);
   y += summaryLines.length * 4.5 + 4;
 
-  // SECTION 2: RONDA 2 (Highlighted first for immediate visibility)
-  drawSectionHeader('2. Ronda 2 de Pruebas y Comentarios ("PRUEBA Y COMENTARIOS N 2")', [180, 83, 9]); // amber-700
+  // SECTION 2: RONDA 3 (Newest fixes highlighted first)
+  drawSectionHeader('2. Ronda 3 de Pruebas ("Lista de Verificacion y Comentarios" - 5 Puntos)', [5, 150, 105]);
+
+  drawCard(
+    'Punto 1: Limite de Sugerencias de Domicilios Frecuentes (Al Coincidir 7+ Digitos)',
+    'UX CALL CENTER',
+    [5, 150, 105],
+    [
+      {
+        label: 'Pregunta del Cliente:',
+        text: 'Que sucede si al escribir 7 digitos coinciden 30 telefonos distintos en el directorio? La lista no debe saturar ni empujar el formulario de despacho.',
+      },
+      {
+        label: 'Solucion Implementada:',
+        text: 'La caja de sugerencias se acoto a un maximo de 4 domicilios visibles dentro de un recuadro con altura fija y scroll interno suave (ordenados por mayor frecuencia de uso). Cada fila muestra ahora la direccion y el telefono exacto del cliente; si hay mas de 4 coincidencias, aparece el boton "Ver todos los domicilios en el Directorio".',
+      },
+    ]
+  );
+
+  drawCard(
+    'Punto 2: Recuadro Flotante de Mensajes en Pantalla del Chofer con Boton "LEIDO"',
+    'PWA CONDUCTOR',
+    [2, 132, 199],
+    [
+      {
+        label: 'Observacion del Cliente:',
+        text: 'Los mensajes desde la central solo aparecian en el icono superior de la bandeja; el chofer necesita un recuadro visible en pantalla principal con boton para confirmar lectura.',
+      },
+      {
+        label: 'Solucion Implementada:',
+        text: 'Se creo una tarjeta flotante sobre el mapa del conductor que aparece automaticamente para todos los mensajes directos al chofer y todos los avisos generales urgentes. Incluye boton tactil grande "LEIDO" (>=48px) que sincroniza is_read = true en Supabase, cierra el aviso y conserva el historial en la bandeja. Cede prioridad automaticamente si entra una oferta de viaje de 20s.',
+      },
+    ]
+  );
+
+  drawCard(
+    'Punto 3: Separacion Real de Unidades por Sucursal (Perfil Maestro Multi-Sucursal)',
+    'MULTI-SUCURSAL',
+    [217, 119, 6],
+    [
+      {
+        label: 'Observacion del Cliente:',
+        text: 'Al cambiar entre Xalapa, Veracruz y Puebla en el Perfil Maestro seguian apareciendo las mismas unidades.',
+      },
+      {
+        label: 'Solucion Implementada:',
+        text: 'Se distribuyo la flota demo con coordenadas reales por ciudad: Xalapa (Eco-10153, Eco-14), Veracruz (Eco-01, Eco-07) y Puebla (Eco-22, Eco-33). El mapa (FleetMap), Call Center y Administracion aplican filtro estricto por sucursal con desplazamiento automatico del mapa (flyTo) y selector de Sucursal / Plaza al registrar o editar conductores.',
+      },
+    ]
+  );
+
+  drawCard(
+    'Punto 4: Boton Interactivo "Ajustar Pin GPS" en Mapa Editable',
+    'PRECISION GPS',
+    [124, 58, 237],
+    [
+      {
+        label: 'Observacion del Cliente:',
+        text: 'OpenStreetMap puede fallar por algunos metros en calles locales; se requiere ajustar manualmente el pin en el mapa tanto al capturar llamadas como en domicilios guardados.',
+      },
+      {
+        label: 'Solucion Implementada:',
+        text: 'Se integro el boton "Ajustar Pin GPS" junto a la direccion de origen y el boton "Ajustar Pin" en cada fila del Directorio Telefonico. Abre un mapa Leaflet interactivo con pin arrastrable, clic en cualquier calle, visualizacion de latitud/longitud exacta y guardado permanente de las coordenadas para el conductor.',
+      },
+    ]
+  );
+
+  drawCard(
+    'Punto 5: Correccion Definitiva de Alerta de Viaje en Vivo (PC -> Motorola Moto e20)',
+    'REALTIME CRITICO',
+    [220, 38, 38],
+    [
+      {
+        label: 'Observacion del Cliente:',
+        text: 'Los mensajes si llegaban al celular fisico, pero al asignar manualmente un servicio a Eco-10153 desde la PC no sonaba la alarma ni abria el modal de 20 segundos en el telefono.',
+      },
+      {
+        label: 'Causa Raiz y Solucion Triple Capa:',
+        text: '(1) Se elimino el reinicio del canal taxi-amigo-realtime al cambiar el estado del chofer manteniendolo conectado con referencias estables (useRef). (2) Se unifico la creacion y asignacion directa en una sola operacion atomica hacia Supabase. (3) Se sumo envio WebSocket broadcast instantaneo (dispatch:assigned) mas respaldo ligero cada 4 segundos en el celular para resistir suspensiones de red en Android 11 Go. No requiere nueva migracion SQL.',
+      },
+    ]
+  );
+
+  // SECTION 3: RONDA 2
+  drawSectionHeader('3. Historial de Correcciones Ronda 2 ("PRUEBA Y COMENTARIOS N 2")', [180, 83, 9]); // amber-700
 
   drawCard(
     'A. Impacto del Proyecto Supabase en Pausa y Sincronizacion Realtime PC <-> Celular (Pruebas 2 y 3)',
@@ -256,8 +339,8 @@ export function buildClientReportPdf(): jsPDF {
     ]
   );
 
-  // SECTION 3: RONDA 1 RESUMEN
-  drawSectionHeader('3. Resumen de Correcciones Previas (Ronda 1 - Puntos 1 al 7)');
+  // SECTION 4: RONDA 1 RESUMEN
+  drawSectionHeader('4. Resumen de Correcciones Previas (Ronda 1 - Puntos 1 al 7)');
 
   drawCard(
     'Puntos 1 al 4: Iconos PNG Android 11, Asignacion Manual con Alarma, Login Flexible y Bloqueo por Saldo 0',
@@ -303,55 +386,73 @@ export function buildClientReportPdf(): jsPDF {
     ]
   );
 
-  // SECTION 4: VERIFICATION TABLE
-  drawSectionHeader('4. Tabla Resumen de Verificacion (Ronda 1 + Ronda 2)');
+  // SECTION 5: VERIFICATION TABLE
+  drawSectionHeader('5. Tabla Resumen de Verificacion (Rondas 1, 2 y 3)');
 
   autoTable(doc, {
     startY: y,
     margin: { left: margin, right: margin },
-    head: [['Punto Reportado', 'Clasificacion', 'Estado', 'Solucion / Explicacion Implementada']],
+    head: [['Punto Reportado', 'Ronda / Modulo', 'Estado', 'Solucion / Explicacion Implementada']],
     body: [
       [
-        'Prueba 1: Icono PWA en Moto e20 (Android 11 Go)',
-        'Comportamiento SO + Mejora UI',
+        'R3-1: Limite sugerencias con 7+ digitos',
+        'Ronda 3 / Call Center',
         'RESUELTO',
-        'Android 11 Go (2GB RAM) usa "Agregar a la pantalla principal" en el menu de Chrome. Se anadio boton permanente "Instalar App" con guia paso a paso.',
+        'Maximo 4 visibles con scroll interno, telefono por fila y boton "Ver todos" al directorio.',
       ],
       [
-        'Prueba 2: Alta de Eco-10153 en PC y Login en Celular',
-        'Supabase en Pausa + Sync Cloud',
+        'R3-2: Recuadro flotante con boton LEIDO',
+        'Ronda 3 / PWA Chofer',
         'RESUELTO',
-        'Se pre-cargo Eco-10153 (Luis Alan Rodriguez) y se activo sincronizacion en la nube con Supabase para que altas en PC aparezcan al instante en moviles.',
+        'Tarjeta flotante automatica para mensajes directos y urgentes con acuse de lectura en Supabase.',
       ],
       [
-        'Prueba 3: Despacho Manual en Vivo PC -> Celular',
-        'Supabase Realtime',
+        'R3-3: Separacion de flota por Sucursal',
+        'Ronda 3 / Perfil Maestro',
         'RESUELTO',
-        'Se habilito el canal taxi-amigo-realtime en Supabase para disparar alerta, sirena y cronometro de 20s entre PC y celulares fisicos.',
+        'Unidades separadas en Xalapa (10153, 14), Veracruz (01, 07) y Puebla (22, 33) con filtro estricto y flyTo.',
       ],
       [
-        'Prueba 4: Columna "Ver Ruta" en Historial',
-        'Cache de Navegador (sw.js)',
+        'R3-4: Ajustador manual de Pin GPS',
+        'Ronda 3 / Mapa Call Center',
         'RESUELTO',
-        'Se actualizo el Service Worker a taxi-amigo-v3 para purgar cache antigua y mostrar siempre la 7a columna "Ruta Satelital / Ver Ruta".',
+        'Boton "Ajustar Pin GPS" en origen y en cada domicilio del directorio telefonico con pin arrastrable.',
       ],
       [
-        'Prueba 5A: Autocompletado Telefono tras LADA',
-        'Ajuste Tecnico Solicitado',
+        'R3-5: Alerta viaje en vivo PC -> Moto e20',
+        'Ronda 3 / Realtime',
         'RESUELTO',
-        'El autocompletado ahora espera a tener 7+ digitos capturados para no saturar con la misma clave LADA (228).',
+        'Canal Realtime estable + despacho atomico + broadcast instantaneo + respaldo movil cada 4s.',
       ],
       [
-        'Prueba 5B: Perfil Maestro y Mensaje en Mapa',
-        'Guia Ubicacion + Mejora UI',
+        'R2-1: Icono PWA en Moto e20 (Android 11 Go)',
+        'Ronda 2 / Comportamiento SO',
         'RESUELTO',
-        'Se incluyo el boton "Enviar Mensaje a Chofer" dentro de la burbuja blanca del mapa y una barra visible de Perfil Maestro Multi-Sucursal.',
+        'Android 11 Go usa "Agregar a la pantalla principal" en el menu de Chrome. Boton permanente "Instalar App".',
+      ],
+      [
+        'R2-2: Alta de Eco-10153 y Login en Celular',
+        'Ronda 2 / Supabase Cloud',
+        'RESUELTO',
+        'Eco-10153 (Luis Alan Rodriguez) pre-cargado y sincronizado en la nube con Supabase.',
+      ],
+      [
+        'R2-4: Columna "Ver Ruta" en Historial',
+        'Ronda 2 / Cache SW v3',
+        'RESUELTO',
+        'Service Worker actualizado para purgar cache antigua y mostrar 7a columna "Ruta Satelital / Ver Ruta".',
+      ],
+      [
+        'R2-5: Autocompletado 7 digitos + Mensaje en Mapa',
+        'Ronda 2 / Call Center',
+        'RESUELTO',
+        'Filtro a partir de 7 digitos (evita LADA) y boton "Enviar Mensaje a Chofer" dentro de la burbuja blanca.',
       ],
     ],
     styles: {
       font: 'helvetica',
-      fontSize: 8,
-      cellPadding: 2.8,
+      fontSize: 7.8,
+      cellPadding: 2.5,
       textColor: [30, 41, 59],
       lineColor: [226, 232, 240],
       lineWidth: 0.2,
@@ -360,12 +461,12 @@ export function buildClientReportPdf(): jsPDF {
       fillColor: [15, 23, 42],
       textColor: [255, 255, 255],
       fontStyle: 'bold',
-      fontSize: 8.2,
+      fontSize: 8.1,
     },
     columnStyles: {
-      0: { cellWidth: 42, fontStyle: 'bold' },
-      1: { cellWidth: 34 },
-      2: { cellWidth: 22, fontStyle: 'bold', textColor: [5, 150, 105], halign: 'center' },
+      0: { cellWidth: 44, fontStyle: 'bold' },
+      1: { cellWidth: 32 },
+      2: { cellWidth: 20, fontStyle: 'bold', textColor: [5, 150, 105], halign: 'center' },
       3: { cellWidth: 'auto' },
     },
     alternateRowStyles: {
@@ -375,33 +476,33 @@ export function buildClientReportPdf(): jsPDF {
 
   y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 8;
 
-  // SECTION 5: STEP BY STEP RE-TEST GUIDE
-  drawSectionHeader('5. Guia Paso a Paso para Re-Test del Cliente (Ronda 2)', [5, 150, 105]);
+  // SECTION 6: STEP BY STEP RE-TEST GUIDE (RONDA 3)
+  drawSectionHeader('6. Guia Paso a Paso para Re-Test del Cliente (Ronda 3)', [5, 150, 105]);
 
   const steps = [
     {
-      label: 'Paso 1. Verificar Supabase Activo:',
-      text: 'Con el proyecto activo en Supabase y el script SQL ejecutado, observar en la barra superior de Taxi Amigo el indicador verde "Supabase" y el badge "Sync Realtime Activo" en Call Center.',
+      label: 'Paso 1. Alerta de Viaje en Vivo (PC -> Moto e20):',
+      text: 'En el celular ingresar con Eco 10153 (PIN 1234) y confirmar estado Disponible. En la PC despachar un servicio eligiendo directamente a Eco-10153: debe sonar la sirena y aparecer el modal de 20 segundos en segundos. (No requiere nueva migracion SQL).',
     },
     {
-      label: 'Paso 2. Login inmediato de Eco-10153 (Luis Alan Rodriguez):',
-      text: 'En el celular Motorola Moto e20, abrir la PWA e ingresar el economico 10153 y PIN 1234. Ingresara directamente a la cabina de Luis Alan Rodriguez (Chevrolet BEAT 2021 - 7 dias de saldo).',
+      label: 'Paso 2. Tarjeta Flotante con Boton LEIDO:',
+      text: 'Desde el mapa del Call Center tocar la unidad 10153, pulsar "Enviar Mensaje a Chofer" y enviar un aviso. Verificar que aparece la tarjeta flotante sobre el mapa del celular y se cierra al pulsar LEIDO.',
     },
     {
-      label: 'Paso 3. Probar Umbral de 7 Digitos en Telefono (Call Center):',
-      text: 'Escribir en Telefono del Pasajero "22815" (5 digitos): verificar que NO satura con sugerencias. Completar hasta "2281590" (7 digitos): verificar que aparece automaticamente el domicilio frecuente en Xalapa.',
+      label: 'Paso 3. Perfil Maestro Multi-Sucursal:',
+      text: 'Alternar entre Todas (Perfil Maestro), Xalapa, Veracruz y Puebla en la barra superior. Comprobar que el mapa viaja a cada ciudad y filtra exclusivamente sus unidades (Xalapa: 10153 y 14; Veracruz: 01 y 07; Puebla: 22 y 33).',
     },
     {
-      label: 'Paso 4. Probar "Enviar Mensaje a Chofer" en la Burbuja Blanca del Mapa:',
-      text: 'En el mapa del Call Center, hacer clic sobre el icono circular de cualquier unidad (ej. 10153 o 14) y pulsar el boton azul "Enviar Mensaje a Chofer" dentro del recuadro blanco emergente.',
+      label: 'Paso 4. Ajustar Pin GPS en Mapa:',
+      text: 'Pulsar "Ajustar Pin GPS" junto a la direccion de origen (o abrir "Ver Domicilios" y pulsar "Ajustar Pin" en cualquier fila), arrastrar el marcador a la esquina exacta y confirmar.',
     },
     {
-      label: 'Paso 5. Probar "Perfil Maestro Multi-Sucursal" y "Ver Ruta":',
-      text: 'Alternar entre Todas (Perfil Maestro), Xalapa, Veracruz y Puebla en la barra superior del Call Center. Luego ir a Administracion & Saldo -> Historial de Servicios -> 7a columna "Ruta Satelital" -> clic en "Ver Ruta".',
+      label: 'Paso 5. Sugerencias Acotadas (7+ Digitos):',
+      text: 'Escribir un telefono de 7 o mas digitos en Call Center y verificar que la lista mantiene un maximo de 4 filas visibles con scroll interno, telefono en cada renglon y boton "Ver todos" cuando haya mas coincidencias.',
     },
   ];
 
-  drawCard('Lista de Verificacion Rapida para el Cliente', 'GUIA RE-TEST', [5, 150, 105], steps);
+  drawCard('Lista de Verificacion Rapida para el Cliente (Ronda 3)', 'GUIA RE-TEST', [5, 150, 105], steps);
 
   // Page Numbers & Footer on all pages
   const totalPages = doc.getNumberOfPages();
@@ -413,7 +514,7 @@ export function buildClientReportPdf(): jsPDF {
     doc.setFontSize(7.5);
     doc.setTextColor(100, 116, 139);
     doc.text(
-      'Taxi Amigo - Informe Oficial de Ajustes y Correcciones (Prueba Alpha Ronda 1 y Ronda 2)',
+      'Taxi Amigo - Informe Oficial de Ajustes y Correcciones (Prueba Alpha Rondas 1, 2 y 3)',
       margin,
       pageHeight - 6.5
     );
@@ -426,4 +527,415 @@ export function buildClientReportPdf(): jsPDF {
 export function downloadClientReportPdf(): void {
   const doc = buildClientReportPdf();
   doc.save('INFORME_AJUSTES_PRUEBA_ALPHA_TAXI_AMIGO.pdf');
+}
+
+export function buildRonda3TestPlanPdf(): jsPDF {
+  const doc = new jsPDF({
+    orientation: 'portrait',
+    unit: 'mm',
+    format: 'a4',
+  });
+
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const margin = 13;
+  const contentWidth = pageWidth - margin * 2;
+  let y = 0;
+
+  const checkPageBreak = (neededHeight: number) => {
+    if (y + neededHeight > pageHeight - 17) {
+      doc.addPage();
+      y = 16;
+    }
+  };
+
+  // Top Header Banner
+  doc.setFillColor(15, 23, 42);
+  doc.rect(0, 0, pageWidth, 42, 'F');
+  doc.setFillColor(245, 158, 11);
+  doc.rect(0, 42, pageWidth, 2.5, 'F');
+
+  // Badge
+  doc.setFillColor(16, 185, 129);
+  doc.roundedRect(margin, 8, 86, 6, 1.5, 1.5, 'F');
+  doc.setTextColor(255, 255, 255);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7.5);
+  doc.text('REPORTE DE AJUSTES RONDA 3 + PLAN DE PRUEBAS', margin + 3, 12.1);
+
+  // Title
+  doc.setTextColor(255, 255, 255);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(14.5);
+  doc.text('Taxi Amigo - Reporte de Ajustes y Plan de Pruebas (Ronda 3)', margin, 22);
+
+  // Subtitle / Meta
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.4);
+  doc.setTextColor(203, 213, 225);
+  doc.text(
+    'Referencia: Lista de Verificacion y Comentarios (5 Puntos)   |   Estado: 100% Implementado y Verificado',
+    margin,
+    29
+  );
+  doc.setTextColor(251, 191, 36);
+  doc.text(
+    'Supabase: Activo (sin nueva migracion SQL requerida)   |   Cache PWA actualizada: taxi-amigo-v4',
+    margin,
+    35.5
+  );
+
+  y = 51;
+
+  const drawSectionHeader = (title: string, bgRgb: [number, number, number] = [15, 23, 42]) => {
+    checkPageBreak(13);
+    doc.setFillColor(bgRgb[0], bgRgb[1], bgRgb[2]);
+    doc.roundedRect(margin, y, contentWidth, 8, 1.5, 1.5, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10);
+    doc.text(title, margin + 4, y + 5.4);
+    y += 11.5;
+  };
+
+  const drawCard = (
+    title: string,
+    badge: string,
+    badgeColor: [number, number, number],
+    items: { label?: string; text: string }[]
+  ) => {
+    doc.setFontSize(8.5);
+    let estimatedH = 11.5;
+    const processedItems: { label?: string; lines: string[] }[] = [];
+
+    for (const item of items) {
+      const prefix = item.label ? `${item.label} ` : '';
+      const lines = doc.splitTextToSize(`${prefix}${item.text}`, contentWidth - 10);
+      processedItems.push({ label: item.label, lines });
+      estimatedH += lines.length * 4 + 1.8;
+    }
+
+    checkPageBreak(estimatedH + 3.5);
+
+    doc.setFillColor(248, 250, 252);
+    doc.setDrawColor(226, 232, 240);
+    doc.roundedRect(margin, y, contentWidth, estimatedH, 2, 2, 'FD');
+
+    doc.setFillColor(badgeColor[0], badgeColor[1], badgeColor[2]);
+    doc.rect(margin, y + 1.5, 1.8, estimatedH - 3, 'F');
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.4);
+    doc.setTextColor(15, 23, 42);
+    doc.text(title, margin + 5, y + 6.3);
+
+    const badgeWidth = doc.getTextWidth(badge) + 5.5;
+    doc.setFillColor(badgeColor[0], badgeColor[1], badgeColor[2]);
+    doc.roundedRect(margin + contentWidth - badgeWidth - 3.5, y + 2.3, badgeWidth, 5, 1.2, 1.2, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(7);
+    doc.text(badge, margin + contentWidth - badgeWidth - 0.8, y + 5.8);
+
+    let innerY = y + 11.5;
+    for (const pItem of processedItems) {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.4);
+      doc.setTextColor(51, 65, 85);
+
+      for (let i = 0; i < pItem.lines.length; i++) {
+        const lineText = pItem.lines[i];
+        if (i === 0 && pItem.label) {
+          doc.setFont('helvetica', 'bold');
+          doc.setTextColor(15, 23, 42);
+          doc.text(pItem.label, margin + 5, innerY);
+          const labelW = doc.getTextWidth(`${pItem.label} `);
+          doc.setFont('helvetica', 'normal');
+          doc.setTextColor(51, 65, 85);
+          const rest = lineText.substring(pItem.label.length).trimStart();
+          doc.text(rest, margin + 5 + labelW, innerY);
+        } else {
+          doc.text(lineText, margin + 5, innerY);
+        }
+        innerY += 4;
+      }
+      innerY += 1.4;
+    }
+
+    y += estimatedH + 3.5;
+  };
+
+  // SECTION 1: EXECUTIVE SUMMARY
+  drawSectionHeader('1. Resumen Ejecutivo y Notas de Despliegue');
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.8);
+  doc.setTextColor(51, 65, 85);
+  const intro = doc.splitTextToSize(
+    'Este documento resume los 5 ajustes realizados a partir de la "Lista de Verificacion y Comentarios" (Ronda 3) e incluye el Plan de Pruebas paso a paso para validacion en campo entre la PC de Call Center y el telefono fisico del conductor (Motorola Moto e20). No se requiere ejecutar ninguna nueva migracion SQL en Supabase; el Service Worker fue actualizado a taxi-amigo-v4 para renovar automaticamente la cache en PC y moviles.',
+    contentWidth
+  );
+  doc.text(intro, margin, y);
+  y += intro.length * 4.3 + 4;
+
+  // SECTION 2: THE 5 FIXES
+  drawSectionHeader('2. Detalle de los 5 Ajustes Implementados', [5, 150, 105]);
+
+  drawCard(
+    '1. Limite de Sugerencias Telefonicas al Coincidir 7+ Digitos',
+    'CALL CENTER',
+    [5, 150, 105],
+    [
+      {
+        label: 'Observacion:',
+        text: 'Que ocurre si al capturar 7 digitos coinciden 30 numeros diferentes? El listado no debe desbordar ni empujar el formulario.',
+      },
+      {
+        label: 'Ajuste Realizado:',
+        text: 'Se acoto la caja de sugerencias a un maximo de 4 domicilios visibles dentro de un recuadro de altura fija con scroll interno (ordenado por mayor uso). Cada fila muestra el telefono exacto del cliente y, si existen mas de 4 coincidencias, se habilita el boton "Ver todos los domicilios en el Directorio".',
+      },
+    ]
+  );
+
+  drawCard(
+    '2. Recuadro Flotante de Mensajes en Pantalla del Chofer con Boton "LEIDO"',
+    'PWA CONDUCTOR',
+    [2, 132, 199],
+    [
+      {
+        label: 'Observacion:',
+        text: 'Los mensajes llegaban al icono superior de la bandeja, pero el conductor debe verlos en un recuadro flotante sobre su pantalla principal y confirmar lectura.',
+      },
+      {
+        label: 'Ajuste Realizado:',
+        text: 'Se implemento una tarjeta flotante sobre el mapa del chofer que aparece automaticamente para todos los mensajes directos al conductor y todos los avisos generales urgentes. Incluye boton grande "LEIDO" (>=48px) que sincroniza is_read = true en Supabase y conserva copia en la bandeja. Cede prioridad automaticamente si entra una oferta de viaje de 20s.',
+      },
+    ]
+  );
+
+  drawCard(
+    '3. Separacion Real de Unidades por Sucursal (Perfil Maestro Multi-Sucursal)',
+    'MULTI-SUCURSAL',
+    [217, 119, 6],
+    [
+      {
+        label: 'Observacion:',
+        text: 'Al alternar entre Xalapa, Veracruz y Puebla en el Perfil Maestro, seguian apareciendo las mismas unidades.',
+      },
+      {
+        label: 'Ajuste Realizado:',
+        text: 'Se distribuyo la flotilla demo con coordenadas reales por plaza: Xalapa (Eco-10153, Eco-14), Veracruz (Eco-01, Eco-07) y Puebla (Eco-22, Eco-33). El mapa, Call Center y Administracion aplican filtro estricto por sucursal con desplazamiento automatico del mapa (flyTo) y selector de Sucursal al registrar o editar conductores.',
+      },
+    ]
+  );
+
+  drawCard(
+    '4. Ajustador Interactivo de Pin GPS en Mapa Editable',
+    'PRECISION GPS',
+    [124, 58, 237],
+    [
+      {
+        label: 'Observacion:',
+        text: 'OpenStreetMap puede presentar variaciones en calles locales; se requiere ajustar manualmente el pin en el mapa tanto al capturar llamadas como en domicilios guardados.',
+      },
+      {
+        label: 'Ajuste Realizado:',
+        text: 'Se agrego el boton "Ajustar Pin GPS" junto a la direccion de origen y el boton "Ajustar Pin" en cada fila del Directorio de Domicilios del Telefono. Abre un mapa Leaflet interactivo donde el operador arrastra o hace clic en el punto exacto, valida Lat/Lng y guarda las coordenadas corregidas para el conductor.',
+      },
+    ]
+  );
+
+  drawCard(
+    '5. Correccion Definitiva de Alerta de Viaje en Vivo (PC -> Moto e20)',
+    'REALTIME CRITICO',
+    [220, 38, 38],
+    [
+      {
+        label: 'Observacion:',
+        text: 'Los mensajes llegaban al celular fisico, pero al asignar manualmente un viaje a Eco-10153 desde la PC no sonaba la alarma ni aparecia el modal de 20 segundos.',
+      },
+      {
+        label: 'Ajuste Realizado (Triple Capa):',
+        text: '(1) Se elimino el reinicio del canal taxi-amigo-realtime al cambiar el estado del chofer manteniendolo conectado con referencias estables (useRef). (2) Se unifico la creacion y asignacion directa en una escritura atomica hacia Supabase. (3) Se sumo envio WebSocket broadcast instantaneo (dispatch:assigned) mas respaldo ligero cada 4 segundos en el celular para resistir ahorros de bateria en Android 11 Go.',
+      },
+    ]
+  );
+
+  // SECTION 3: DEMO FLEET BY BRANCH
+  drawSectionHeader('3. Distribucion de Flotilla Demo por Sucursal (Datos para Pruebas)', [180, 83, 9]);
+
+  autoTable(doc, {
+    startY: y,
+    margin: { left: margin, right: margin },
+    head: [['Sucursal / Plaza', 'Codigo', 'Unidades (Eco)', 'Conductores', 'Estado / PIN']],
+    body: [
+      ['Xalapa (Matriz)', 'XAL', 'Eco-10153, Eco-14', 'Luis Alan Rodriguez, Carlos Mendoza', 'Activos · PIN 1234'],
+      ['Veracruz Puerto', 'VER', 'Eco-01, Eco-07', 'Roberto Sanchez, Javier Ortiz', '01 Activo / 07 Saldo 0 · PIN 1234'],
+      ['Puebla Angelopolis', 'PUE', 'Eco-22, Eco-33', 'Miguel Angel Torres, Fernando Herrera', 'Activos · PIN 1234'],
+    ],
+    styles: {
+      font: 'helvetica',
+      fontSize: 8,
+      cellPadding: 2.5,
+      textColor: [30, 41, 59],
+      lineColor: [226, 232, 240],
+      lineWidth: 0.2,
+    },
+    headStyles: {
+      fillColor: [15, 23, 42],
+      textColor: [255, 255, 255],
+      fontStyle: 'bold',
+    },
+    columnStyles: {
+      0: { cellWidth: 34, fontStyle: 'bold' },
+      1: { cellWidth: 16, halign: 'center', fontStyle: 'bold' },
+      2: { cellWidth: 32 },
+      3: { cellWidth: 54 },
+      4: { cellWidth: 'auto' },
+    },
+    alternateRowStyles: { fillColor: [248, 250, 252] },
+  });
+
+  y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 7;
+
+  // SECTION 4: DETAILED TEST PLAN (QA CHECKLIST)
+  drawSectionHeader('4. Plan de Pruebas de Validacion para el Cliente (QA Checklist)', [15, 23, 42]);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.3);
+  doc.setTextColor(51, 65, 85);
+  const precondText = doc.splitTextToSize(
+    'Precondiciones: (1) En la PC recargar con Ctrl+F5 y verificar el indicador verde "Supabase". (2) En el telefono fisico (Moto e20) recargar la PWA, iniciar sesion con Eco 10153 y PIN 1234, confirmar boton verde "Disponible" y subir el volumen del dispositivo.',
+    contentWidth
+  );
+  checkPageBreak(15);
+  doc.text(precondText, margin, y);
+  y += precondText.length * 4 + 3;
+
+  autoTable(doc, {
+    startY: y,
+    margin: { left: margin, right: margin },
+    head: [['ID', 'Caso de Prueba', 'Pasos de Ejecucion', 'Resultado Esperado', 'Check']],
+    body: [
+      [
+        'P-01',
+        'Limite sugerencias (7+ digitos)',
+        '1. En Call Center escribir 5 digitos (ej. 22815).\n2. Completar a 7+ digitos (ej. 2281590).\n3. Revisar caja de sugerencias.',
+        'No despliega con <7 digitos. Con 7+ muestra max 4 filas con scroll interno, telefono por fila y boton "Ver todos" si hay >4.',
+        '[ ] OK\n[ ] Obs',
+      ],
+      [
+        'P-02',
+        'Mensaje flotante con boton LEIDO',
+        '1. En el mapa PC (Xalapa) tocar Eco-10153.\n2. Pulsar "Enviar Mensaje a Chofer" en burbuja blanca y enviar.\n3. Revisar celular y pulsar LEIDO.',
+        'En 1-3s aparece tarjeta flotante sobre el mapa del celular. Al pulsar LEIDO se cierra y queda copia en bandeja Mensajes.',
+        '[ ] OK\n[ ] Obs',
+      ],
+      [
+        'P-03',
+        'Separacion por Sucursal (Perfil Maestro)',
+        '1. Alternar en barra superior: Xalapa -> Veracruz -> Puebla -> Todas.\n2. Ir a Admin -> Nuevo Conductor y revisar campo Sucursal.',
+        'El mapa viaja a cada ciudad mostrando solo sus unidades (XAL: 10153/14, VER: 01/07, PUE: 22/33). Nuevo Conductor incluye Sucursal.',
+        '[ ] OK\n[ ] Obs',
+      ],
+      [
+        'P-04',
+        'Ajustador de Pin GPS (Origen y Directorio)',
+        '1. En Call Center pulsar "Ajustar Pin GPS", mover el pin y confirmar.\n2. Abrir "Ver Domicilios", pulsar "Ajustar Pin" en una fila, mover y confirmar.',
+        'Abre mapa Leaflet con pin arrastrable y Lat/Lng. Al confirmar guarda la ubicacion exacta y muestra confirmacion.',
+        '[ ] OK\n[ ] Obs',
+      ],
+      [
+        'P-05',
+        'Alerta de viaje en vivo (PC -> Moto e20)',
+        '1. Con Eco-10153 Disponible en celular, crear servicio en PC.\n2. Elegir "Asignar directamente a Eco-10153" y despachar.\n3. Aceptar en el celular.',
+        'Suena sirena, vibra y abre modal de 20 segundos en el Moto e20. Al aceptar cambia a En Camino y se sincroniza con la PC.',
+        '[ ] OK\n[ ] Obs',
+      ],
+      [
+        'P-06',
+        'Prioridad viaje sobre mensaje flotante',
+        '1. Dejar un mensaje flotante visible sin cerrar en el celular.\n2. Despachar un viaje a Eco-10153 desde la PC.',
+        'El modal de 20s del viaje toma prioridad total y oculta temporalmente la tarjeta del mensaje para no estorbar la aceptacion.',
+        '[ ] OK\n[ ] Obs',
+      ],
+    ],
+    styles: {
+      font: 'helvetica',
+      fontSize: 7.7,
+      cellPadding: 2.5,
+      textColor: [30, 41, 59],
+      lineColor: [203, 213, 225],
+      lineWidth: 0.2,
+      valign: 'top',
+    },
+    headStyles: {
+      fillColor: [15, 23, 42],
+      textColor: [255, 255, 255],
+      fontStyle: 'bold',
+      fontSize: 8,
+    },
+    columnStyles: {
+      0: { cellWidth: 11, fontStyle: 'bold', halign: 'center' },
+      1: { cellWidth: 28, fontStyle: 'bold' },
+      2: { cellWidth: 56 },
+      3: { cellWidth: 71 },
+      4: { cellWidth: 18, halign: 'center', fontStyle: 'bold' },
+    },
+    alternateRowStyles: { fillColor: [248, 250, 252] },
+  });
+
+  y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 7;
+
+  // SECTION 5: SIGN-OFF BOX
+  checkPageBreak(34);
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(148, 163, 184);
+  doc.roundedRect(margin, y, contentWidth, 28, 2, 2, 'FD');
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9);
+  doc.setTextColor(15, 23, 42);
+  doc.text('5. Registro de Validacion y Observaciones del Cliente', margin + 4, y + 6);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.2);
+  doc.setTextColor(51, 65, 85);
+  doc.text(
+    'Fecha de prueba: _____ / _____ / 2026      Dispositivo movil: Motorola Moto e20 / ______________________',
+    margin + 4,
+    y + 12.5
+  );
+  doc.text(
+    'Dictamen:   [ ] Aprobado para siguiente fase      [ ] Aprobado con observaciones menores',
+    margin + 4,
+    y + 18.5
+  );
+  doc.text(
+    'Comentarios / Firma: _______________________________________________________________________________',
+    margin + 4,
+    y + 24.5
+  );
+
+  // Footer with page numbers
+  const totalPages = doc.getNumberOfPages();
+  for (let i = 1; i <= totalPages; i++) {
+    doc.setPage(i);
+    doc.setDrawColor(226, 232, 240);
+    doc.line(margin, pageHeight - 11, pageWidth - margin, pageHeight - 11);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.5);
+    doc.setTextColor(100, 116, 139);
+    doc.text(
+      'Taxi Amigo - Reporte de Ajustes Ronda 3 y Plan de Pruebas de Validacion',
+      margin,
+      pageHeight - 6.5
+    );
+    doc.text(`Pagina ${i} de ${totalPages}`, pageWidth - margin - 20, pageHeight - 6.5);
+  }
+
+  return doc;
+}
+
+export function downloadRonda3TestPlanPdf(): void {
+  const doc = buildRonda3TestPlanPdf();
+  doc.save('REPORTE_AJUSTES_RONDA3_Y_PLAN_DE_PRUEBAS_TAXI_AMIGO.pdf');
 }

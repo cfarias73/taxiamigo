@@ -13,6 +13,7 @@ import { PwaHistoryModal } from './components/PwaHistoryModal';
 import { PwaCameraModal } from './components/PwaCameraModal';
 import { PwaPasswordModal } from './components/PwaPasswordModal';
 import { PwaAuthModal } from './components/PwaAuthModal';
+import { PwaUrgentMessageBanner } from './components/PwaUrgentMessageBanner';
 
 export const PwaRoot: React.FC = () => {
   const { isMobileSimulator, simulateIncomingTripForCurrentDriver, activeTrip, currentDriver } = useTaxi();
@@ -59,6 +60,9 @@ export const PwaRoot: React.FC = () => {
 
           {/* 3. Quick Floating Actions: SOS & Camera Button */}
           <PwaFloatingActions onOpenCamera={() => setCameraModalOpen(true)} />
+
+          {/* 3b. Instant Floating Direct / Urgent Message Banner with LEÍDO Button */}
+          <PwaUrgentMessageBanner />
 
           {/* Red Warning Banner when Unit is Locked / 0 Balance Days */}
           {currentDriver && (currentDriver.balance_days <= 0 || currentDriver.is_locked) && (

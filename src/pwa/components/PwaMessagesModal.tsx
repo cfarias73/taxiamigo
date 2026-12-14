@@ -8,8 +8,13 @@ export const PwaMessagesModal: React.FC<{ isOpen: boolean; onClose: () => void }
   if (!isOpen) return null;
 
   // Filter messages intended for all or specifically for current driver
+  const normalizedEco = (currentDriver?.eco_number || '').trim().toLowerCase().replace(/^0+/, '');
   const driverMessages = messages.filter(
-    m => m.recipient_type === 'all' || m.recipient_id === currentDriver?.id
+    m =>
+      m.recipient_type === 'all' ||
+      m.recipient_id === currentDriver?.id ||
+      (normalizedEco && (m.recipient_id || '').trim().toLowerCase().replace(/^0+/, '') === normalizedEco) ||
+      Boolean(currentDriver && m.recipient_name?.toLowerCase().includes(`eco ${currentDriver.eco_number.toLowerCase()}`))
   );
 
   return (

@@ -24,10 +24,12 @@ import {
   LocateFixed,
   History,
   Building2,
-  Phone
+  Phone,
+  Crosshair
 } from 'lucide-react';
 import { useTaxi } from '../../context/TaxiContext';
 import { FleetMap } from './FleetMap';
+import { PinAdjusterModal } from './PinAdjusterModal';
 import { FrequentAddress, Service } from '../../types';
 import { searchAddressOSM, reverseGeocodeOSM, GeocodingResult } from '../../services/osmGeocoding';
 
@@ -51,14 +53,16 @@ export const CallCenterView: React.FC = () => {
     activeBranch,
     syncWithSupabase,
     lastCloudSyncAt,
-    isSupabaseOnline
+    isSupabaseOnline,
+    updateFrequentAddressCoords
   } = useTaxi();
 
   // Form State
   const [clientPhone, setClientPhone] = useState('');
   const [clientName, setClientName] = useState('');
   const [originAddress, setOriginAddress] = useState('');
-  const [originCoords, setOriginCoords] = useState<{ lat: number; lng: number }>({ lat: 19.4326, lng: -99.1332 });
+  const [originCoords, setOriginCoords] = useState<{ lat: number; lng: number }>({ lat: 19.5438, lng: -96.9102 });
+  const [pinAdjustedManually, setPinAdjustedManually] = useState<boolean>(false);
   const [originBetween, setOriginBetween] = useState('');
   const [destinationAddress, setDestinationAddress] = useState('');
   const [destinationCoords, setDestinationCoords] = useState<{ lat: number; lng: number } | undefined>(undefined);
@@ -71,15 +75,21 @@ export const CallCenterView: React.FC = () => {
   const [scheduledDateTime, setScheduledDateTime] = useState('');
   const [directUnitAssign, setDirectUnitAssign] = useState<string>('auto');
 
-  // Phone Address History Modal State
+  // Phone Address History Modal & GPS Pin Adjuster State
   const [showPhoneHistoryModal, setShowPhoneHistoryModal] = useState<boolean>(false);
   const [assignUnitSelected, setAssignUnitSelected] = useState<{ [serviceId: string]: string }>({});
+  const [pinAdjusterTarget, setPinAdjusterTarget] = useState<{
+    mode: 'origin' | 'frequent';
+    frequentId?: string;
+    address: string;
+    coords: { lat: number; lng: number };
+  } | null>(null);
 
-  // Filter drivers by active branch (Master Profile / Perfil Maestro)
+  // Strict Branch filter for drivers (Master Profile / Perfil Maestro)
   const branchFilteredDrivers = useMemo(() => {
     return drivers.filter(d => {
       if (!activeBranchId || activeBranchId === 'all') return true;
-      return !d.branch_id || d.branch_id === activeBranchId;
+      return d.branch_id === activeBranchId;
     });
   }, [drivers, activeBranchId]);
 
@@ -89,10 +99,13 @@ export const CallCenterView: React.FC = () => {
     if (cleanPhone.length < 3) return [];
 
     const results: Array<{
+      id?: string;
       source: 'frecuente' | 'historial';
       address: string;
       between?: string;
       clientName: string;
+      clientPhone: string;
+      coords?: { lat: number; lng: number };
       date?: string;
       timesUsed?: number;
     }> = [];
@@ -100,12 +113,16 @@ export const CallCenterView: React.FC = () => {
     // 1. From frequent addresses
     frequentAddresses
       .filter(f => f.client_phone.replace(/[^0-9]/g, '').includes(cleanPhone))
+      .sort((a, b) => b.times_used - a.times_used)
       .forEach(f => {
         results.push({
+          id: f.id,
           source: 'frecuente',
           address: f.address,
           between: f.between_streets,
           clientName: f.client_name,
+          clientPhone: f.client_phone,
+          coords: f.coords,
           timesUsed: f.times_used,
         });
       });
@@ -120,6 +137,8 @@ export const CallCenterView: React.FC = () => {
             address: s.origin_address,
             between: s.origin_between_streets,
             clientName: s.client_name,
+            clientPhone: s.client_phone,
+            coords: s.origin_coords,
             date: s.created_at,
           });
         }
@@ -191,17 +210,24 @@ export const CallCenterView: React.FC = () => {
     setIsSearchingOrigin(false);
   };
 
-  // Filter frequent addresses by phone match ONLY after 7+ numeric digits (past the 3-digit LADA area code)
+  // Filter frequent addresses by phone match ONLY after 7+ numeric digits (past the 3-digit LADA area code), sorted by usage
   const cleanClientPhone = clientPhone.replace(/[^0-9]/g, '');
-  const matchingFrequentAddresses = frequentAddresses.filter(f => 
-    cleanClientPhone.length >= 7 && f.client_phone.replace(/[^0-9]/g, '').includes(cleanClientPhone)
-  );
+  const matchingFrequentAddresses = useMemo(() => {
+    if (cleanClientPhone.length < 7) return [];
+    return frequentAddresses
+      .filter(f => f.client_phone.replace(/[^0-9]/g, '').includes(cleanClientPhone))
+      .sort((a, b) => b.times_used - a.times_used);
+  }, [frequentAddresses, cleanClientPhone]);
 
   const handleSelectFrequent = (item: FrequentAddress) => {
     setClientPhone(item.client_phone);
     setClientName(item.client_name);
     setOriginAddress(item.address);
     setOriginBetween(item.between_streets);
+    if (item.coords) {
+      setOriginCoords(item.coords);
+    }
+    setPinAdjustedManually(false);
     setZone('Centro - Juárez / Cuauhtémoc');
     setFareEstimated(85);
     if (item.reference) setNotes(item.reference);
@@ -214,30 +240,32 @@ export const CallCenterView: React.FC = () => {
       return;
     }
 
+    const isDirectAssign = Boolean(directUnitAssign && directUnitAssign !== 'auto');
     const newService = createPhoneRequest({
       client_name: clientName,
-      client_phone: clientPhone || '55-0000-0000',
+      client_phone: clientPhone || '228-000-0000',
       origin_address: originAddress,
       origin_between_streets: originBetween || 'Calles aledañas',
+      origin_coords: originCoords,
       destination_address: destinationAddress || undefined,
+      destination_coords: destinationCoords,
       zone,
       fare_estimated: fareEstimated,
       notes: notes || undefined,
       saveAsFrequent,
       frequentLabel: 'Trabajo / Frecuente',
+      branch_id: activeBranchId !== 'all' ? activeBranchId : undefined,
+      assignDriverId: isDirectAssign ? directUnitAssign : undefined,
     });
 
-    if (directUnitAssign && directUnitAssign !== 'auto') {
-      const assignRes = manualAssignService(newService.id, directUnitAssign);
-      if (assignRes.success) {
-        setCreatedFeedback(assignRes.message);
-      } else {
-        setCreatedFeedback(`¡Servicio Folio ${newService.folio} creado! (${assignRes.message})`);
-      }
+    if (isDirectAssign && newService.driver_eco) {
+      setCreatedFeedback(
+        `¡Servicio ${newService.folio} asignado en vivo a Eco-${newService.driver_eco} (${newService.driver_name})! Alerta enviada al celular.`
+      );
     } else {
       setCreatedFeedback(`¡Servicio Folio ${newService.folio} creado y despachado con éxito!`);
     }
-    setTimeout(() => setCreatedFeedback(null), 4000);
+    setTimeout(() => setCreatedFeedback(null), 4500);
 
     // Reset Form
     setClientPhone('');
@@ -245,6 +273,8 @@ export const CallCenterView: React.FC = () => {
     setOriginAddress('');
     setOriginBetween('');
     setDestinationAddress('');
+    setDestinationCoords(undefined);
+    setPinAdjustedManually(false);
     setNotes('');
     setIsScheduled(false);
     setScheduledDateTime('');
@@ -274,9 +304,13 @@ export const CallCenterView: React.FC = () => {
     alert('Mensaje transmitido a todas las unidades activas.');
   };
 
-  const pendingServices = services.filter(s => s.status === 'solicitado' || s.status === 'asignado');
-  const activeServices = services.filter(s => ['en_camino', 'a_bordo'].includes(s.status));
-  const scheduledServices = services.filter(s => s.status === 'agendado');
+  const branchFilteredServices = useMemo(() => {
+    return services.filter(s => activeBranchId === 'all' || s.branch_id === activeBranchId);
+  }, [services, activeBranchId]);
+
+  const pendingServices = branchFilteredServices.filter(s => s.status === 'solicitado' || s.status === 'asignado');
+  const activeServices = branchFilteredServices.filter(s => ['en_camino', 'a_bordo'].includes(s.status));
+  const scheduledServices = branchFilteredServices.filter(s => s.status === 'agendado');
 
   return (
     <div className="w-full max-w-7xl mx-auto px-4 py-6 space-y-4">
@@ -449,28 +483,50 @@ export const CallCenterView: React.FC = () => {
                   </p>
                 )}
 
-                {/* Frequent Addresses Dropdown Suggestions (only when 7+ digits are entered) */}
+                {/* Bounded Frequent Addresses Dropdown Suggestions (7+ digits, max 4 visible + internal scroll + Ver todos) */}
                 {matchingFrequentAddresses.length > 0 && (
-                  <div className="mt-1.5 p-2 bg-slate-950 border border-amber-500/40 rounded-xl space-y-1 shadow-lg">
-                    <span className="text-[10px] font-bold text-amber-400 uppercase tracking-wider block px-1">
-                      ⭐ Domicilios Frecuentes Encontrados ({matchingFrequentAddresses.length}):
-                    </span>
-                    {matchingFrequentAddresses.map(fa => (
+                  <div className="mt-1.5 p-2 bg-slate-950 border border-amber-500/40 rounded-xl shadow-lg">
+                    <div className="flex items-center justify-between px-1 pb-1.5 mb-1 border-b border-slate-800/80">
+                      <span className="text-[10px] font-bold text-amber-400 tracking-wide">
+                        Domicilios frecuentes encontrados ({matchingFrequentAddresses.length})
+                      </span>
+                      <span className="text-[10px] text-slate-400 font-mono tabular-nums">
+                        Máx. 4 visibles · Desliza
+                      </span>
+                    </div>
+
+                    <div className="max-h-52 overflow-y-auto space-y-1 pr-1">
+                      {matchingFrequentAddresses.map(fa => (
+                        <button
+                          key={fa.id}
+                          type="button"
+                          onClick={() => handleSelectFrequent(fa)}
+                          className="w-full text-left p-2 rounded-lg hover:bg-slate-900 flex items-center justify-between gap-2 text-xs transition cursor-pointer"
+                        >
+                          <div className="overflow-hidden">
+                            <span className="font-bold text-white block truncate">{fa.address}</span>
+                            <div className="flex items-center gap-1.5 text-[10px] text-slate-400 truncate">
+                              <span className="font-mono tabular-nums text-amber-300">{fa.client_phone}</span>
+                              <span>·</span>
+                              <span className="truncate">{fa.client_name} ({fa.label})</span>
+                            </div>
+                          </div>
+                          <span className="text-[10px] font-mono tabular-nums text-emerald-400 font-bold shrink-0">
+                            {fa.times_used}x
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+
+                    {matchingFrequentAddresses.length > 4 && (
                       <button
-                        key={fa.id}
                         type="button"
-                        onClick={() => handleSelectFrequent(fa)}
-                        className="w-full text-left p-1.5 rounded-lg hover:bg-slate-900 flex items-center justify-between text-xs transition"
+                        onClick={() => setShowPhoneHistoryModal(true)}
+                        className="mt-1.5 w-full py-1.5 rounded-lg bg-amber-400/10 hover:bg-amber-400/20 text-amber-300 text-[11px] font-bold border border-amber-500/30 transition cursor-pointer"
                       >
-                        <div className="overflow-hidden">
-                          <span className="font-bold text-white block truncate">{fa.address}</span>
-                          <span className="text-[10px] text-slate-400">{fa.client_name} ({fa.label})</span>
-                        </div>
-                        <span className="text-[10px] font-mono text-emerald-400 font-bold shrink-0 ml-2">
-                          Usado {fa.times_used} veces
-                        </span>
+                        Ver todos los domicilios ({phoneAddressHistory.length}) en el Directorio
                       </button>
-                    ))}
+                    )}
                   </div>
                 )}
               </div>
@@ -497,11 +553,29 @@ export const CallCenterView: React.FC = () => {
                     <label className="text-xs font-bold text-slate-300">
                       Dirección de Origen (Calle y Número):
                     </label>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPinAdjusterTarget({
+                            mode: 'origin',
+                            address: originAddress,
+                            coords: originCoords || {
+                              lat: activeBranch?.center_lat ?? 19.5438,
+                              lng: activeBranch?.center_lng ?? -96.9102,
+                            },
+                          })
+                        }
+                        className="text-[10px] text-sky-300 hover:text-sky-200 font-bold flex items-center gap-1 bg-sky-950/70 hover:bg-sky-900/80 px-2 py-0.5 rounded border border-sky-700/80 transition cursor-pointer whitespace-nowrap"
+                        title="Mover manualmente el pin GPS en el mapa para precisión exacta"
+                      >
+                        <Crosshair className="w-3 h-3" />
+                        <span>Ajustar Pin GPS</span>
+                      </button>
                       <button
                         type="button"
                         onClick={handleUseCurrentLocation}
-                        className="text-[10px] text-emerald-400 hover:text-emerald-300 font-bold flex items-center gap-1 bg-emerald-950/60 px-2 py-0.5 rounded border border-emerald-800"
+                        className="text-[10px] text-emerald-400 hover:text-emerald-300 font-bold flex items-center gap-1 bg-emerald-950/60 px-2 py-0.5 rounded border border-emerald-800 whitespace-nowrap cursor-pointer"
                         title="Usar mi posición GPS actual"
                       >
                         <LocateFixed className="w-3 h-3" />
@@ -510,13 +584,22 @@ export const CallCenterView: React.FC = () => {
                       <button
                         type="button"
                         onClick={handleSearchOriginOSM}
-                        className="text-[10px] text-amber-400 hover:text-amber-300 font-bold flex items-center gap-1"
+                        className="text-[10px] text-amber-400 hover:text-amber-300 font-bold flex items-center gap-1 whitespace-nowrap cursor-pointer"
                       >
                         <MapPin className="w-3 h-3" />
                         <span>{isSearchingOrigin ? 'Buscando...' : 'Buscar OSM'}</span>
                       </button>
                     </div>
                   </div>
+
+                  {pinAdjustedManually && (
+                    <div className="mb-1.5 text-[10px] font-mono tabular-nums text-sky-300 flex items-center gap-1.5">
+                      <Crosshair className="w-3 h-3 text-sky-400" />
+                      <span>
+                        Pin GPS ajustado manualmente: {originCoords.lat.toFixed(5)}, {originCoords.lng.toFixed(5)}
+                      </span>
+                    </div>
+                  )}
 
                   <div className="relative">
                     <input
@@ -1065,42 +1148,75 @@ export const CallCenterView: React.FC = () => {
                 phoneAddressHistory.map((item, idx) => (
                   <div
                     key={idx}
-                    className="p-3 rounded-2xl bg-slate-950 border border-slate-800 hover:border-amber-400/40 transition flex items-center justify-between gap-3"
+                    className="p-3 rounded-2xl bg-slate-950 border border-slate-800 hover:border-amber-400/40 transition flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                   >
-                    <div className="space-y-1 overflow-hidden">
-                      <div className="flex items-center gap-2">
+                    <div className="space-y-1 overflow-hidden flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span className={`text-[9px] font-bold uppercase px-2 py-0.5 rounded-full ${
                           item.source === 'frecuente'
                             ? 'bg-amber-950 text-amber-400 border border-amber-800'
                             : 'bg-blue-950 text-blue-300 border border-blue-800'
                         }`}>
-                          {item.source === 'frecuente' ? `⭐ Frecuente (${item.timesUsed || 1} usos)` : '📋 Historial de Viaje'}
+                          {item.source === 'frecuente' ? `Frecuente (${item.timesUsed || 1} usos)` : 'Historial de Viaje'}
                         </span>
                         <span className="text-xs font-bold text-white truncate">{item.clientName}</span>
+                        <span className="text-[11px] font-mono tabular-nums text-amber-300">{item.clientPhone}</span>
                       </div>
                       <p className="text-xs text-slate-200 font-semibold truncate flex items-center gap-1">
                         <MapPin className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                        <span>{item.address}</span>
+                        <span className="truncate">{item.address}</span>
                       </p>
                       {item.between && (
                         <p className="text-[11px] text-slate-400 truncate pl-4">
                           Entre: {item.between}
                         </p>
                       )}
+                      {item.coords && (
+                        <p className="text-[10px] font-mono tabular-nums text-emerald-400 pl-4">
+                          GPS: {item.coords.lat.toFixed(5)}, {item.coords.lng.toFixed(5)}
+                        </p>
+                      )}
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setOriginAddress(item.address);
-                        if (item.between) setOriginBetween(item.between);
-                        if (item.clientName) setClientName(item.clientName);
-                        setShowPhoneHistoryModal(false);
-                      }}
-                      className="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs uppercase tracking-wider shrink-0 transition shadow active:scale-95"
-                    >
-                      Usar
-                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const fallbackCoords = activeBranch
+                            ? { lat: activeBranch.center_lat, lng: activeBranch.center_lng }
+                            : originCoords;
+                          setPinAdjusterTarget({
+                            mode: 'frequent',
+                            frequentId: item.id,
+                            address: item.address,
+                            coords: item.coords || fallbackCoords,
+                          });
+                        }}
+                        title="Corregir ubicación GPS en el mapa"
+                        className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 font-bold text-xs flex items-center gap-1 transition cursor-pointer whitespace-nowrap"
+                      >
+                        <Crosshair className="w-3.5 h-3.5" />
+                        <span>Ajustar Pin</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOriginAddress(item.address);
+                          if (item.between) setOriginBetween(item.between);
+                          if (item.clientName) setClientName(item.clientName);
+                          if (item.clientPhone) setClientPhone(item.clientPhone);
+                          if (item.coords) {
+                            setOriginCoords(item.coords);
+                            setPinAdjustedManually(true);
+                          }
+                          setShowPhoneHistoryModal(false);
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs uppercase tracking-wider transition shadow active:scale-95 cursor-pointer whitespace-nowrap"
+                      >
+                        Usar
+                      </button>
+                    </div>
                   </div>
                 ))
               )}
@@ -1110,13 +1226,54 @@ export const CallCenterView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setShowPhoneHistoryModal(false)}
-                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs"
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs cursor-pointer"
               >
                 Cerrar
               </button>
             </div>
           </div>
         </div>
+      )}
+
+      {/* Interactive GPS Pin Adjuster Modal */}
+      {pinAdjusterTarget && (
+        <PinAdjusterModal
+          isOpen={true}
+          onClose={() => setPinAdjusterTarget(null)}
+          title={
+            pinAdjusterTarget.mode === 'frequent'
+              ? 'Corregir Pin GPS de Domicilio Guardado'
+              : 'Ajustar Pin GPS de Origen en Mapa'
+          }
+          initialAddress={pinAdjusterTarget.address}
+          initialCoords={pinAdjusterTarget.coords}
+          onConfirm={(coords, resolvedAddress) => {
+            setOriginCoords(coords);
+            setPinAdjustedManually(true);
+
+            if (pinAdjusterTarget.mode === 'frequent') {
+              if (pinAdjusterTarget.frequentId) {
+                updateFrequentAddressCoords(pinAdjusterTarget.frequentId, coords);
+              }
+              if (resolvedAddress) {
+                setOriginAddress(resolvedAddress);
+              } else if (pinAdjusterTarget.address) {
+                setOriginAddress(pinAdjusterTarget.address);
+              }
+              setCreatedFeedback(
+                `Pin GPS actualizado (${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}) para el domicilio seleccionado.`
+              );
+            } else {
+              if (resolvedAddress) {
+                setOriginAddress(resolvedAddress);
+              }
+              setCreatedFeedback(
+                `Ubicación GPS ajustada manualmente (${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}).`
+              );
+            }
+            setTimeout(() => setCreatedFeedback(null), 5000);
+          }}
+        />
       )}
     </div>
   );

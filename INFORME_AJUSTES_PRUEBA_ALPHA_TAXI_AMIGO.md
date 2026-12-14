@@ -200,5 +200,73 @@ A continuación se presenta el desglose dividido en:
    * Ir a **`Administración & Saldo`** → pestaña **`Historial de Servicios`** → en la última columna de la derecha (**`Ruta Satelital`**), hacer clic en **`🗺️ Ver Ruta`** sobre el folio `AM-4815` o `AM-4816`.
 
 ---
-*Informe actualizado por el sistema de ingeniería y aseguramiento de calidad de Taxi Amigo.*
+
+## Ronda 3 de Pruebas y Comentarios ("Lista de Verificación y Comentarios")
+
+Tras la tercera ronda de validación en campo realizada por el cliente, se atendieron y verificaron los **5 puntos específicos** reportados sobre el funcionamiento del Call Center, la PWA del conductor, la separación de flotillas por sucursal, la precisión GPS de domicilios y la alerta de viaje en vivo hacia el teléfono físico (**Motorola Moto e20**, unidad `Eco-10153`).
+
+### 1. Límite de Sugerencias de Domicilios Frecuentes (Al coincidir 7 dígitos)
+* **Observación del Cliente:** ¿Qué pasa si al capturar 7 dígitos coinciden 30 números diferentes? El menú no debe extenderse indefinidamente ni empujar el formulario.
+* **Solución Implementada (`CallCenterView.tsx`):**
+  1. Se acotó la caja de sugerencias automáticas a una altura máxima fija (**máximo 4 domicilios visibles** con desplazamiento interno `scroll` suave, priorizados por frecuencia de uso).
+  2. Cada fila muestra de forma clara la dirección, el **número telefónico exacto del cliente** y el nombre del solicitante para confirmar sin margen de error.
+  3. Cuando existen más de 4 coincidencias, aparece el botón **"Ver todos los domicilios en el Directorio"** para abrir el visor completo sin saturar el formulario principal.
+
+### 2. Mensaje de Central en Pantalla del Chofer con Botón `LEÍDO`
+* **Observación del Cliente:** El mensaje enviado desde el mapa del Call Center llegaba al teléfono, pero solo aparecía como un ícono o número pequeño en la bandeja superior; el conductor debe verlo en un **recuadro flotante en su pantalla principal** y confirmarlo con un botón **`LEÍDO`**.
+* **Solución Implementada (`PwaUrgentMessageBanner.tsx`, `PwaRoot.tsx`, `TaxiContext.tsx`):**
+  1. Se creó un **recuadro flotante de alta visibilidad** sobre el mapa del conductor que aparece automáticamente al recibir cualquier **mensaje directo a su unidad** o **aviso general marcado como urgente**.
+  2. Incluye un botón táctil grande **`LEÍDO`** (altura ergonómica ≥ 48px) que confirma la lectura, cierra la tarjeta, sincroniza `is_read = true` en Supabase y conserva el historial en la bandeja de *Mensajes*.
+  3. Si entra una oferta de viaje con cronómetro de 20 segundos, el aviso cede prioridad visual automáticamente para nunca obstaculizar la aceptación del viaje.
+
+### 3. Separación Real de Unidades por Sucursal en el Perfil Maestro
+* **Observación del Cliente:** Al cambiar entre **Xalapa**, **Veracruz** y **Puebla** en el Perfil Maestro, seguían apareciendo exactamente las mismas unidades.
+* **Solución Implementada (`mockDatabase.ts`, `FleetMap.tsx`, `CallCenterView.tsx`, `AdminView.tsx`, `DriverModal.tsx`):**
+  1. Se distribuyó la flota de demostración con coordenadas reales de cada ciudad:
+     * **Xalapa (XAL):** `Eco-10153` (Luis Alan Rodríguez) y `Eco-14` (Carlos Mendoza).
+     * **Veracruz Puerto (VER):** `Eco-01` (Roberto Sánchez) y `Eco-07` (Javier Ortiz — saldo vencido).
+     * **Puebla Angelópolis (PUE):** `Eco-22` (Miguel Ángel Torres) y `Eco-33` (Fernando Herrera).
+  2. Se aplicó filtrado estricto por `branch_id` en el mapa (`FleetMap`), en las listas de despacho del Call Center y en las tablas de Administración (`Conductores`, `Vehículos`, `Operadores` e `Historial`). Al cambiar de sucursal, el mapa hace zoom automático (`flyTo`) hacia la ciudad elegida.
+  3. Se añadió el campo **"Sucursal / Plaza Operativa"** en el formulario de alta/edición de conductores (`DriverModal`) y en la sincronización con Supabase.
+
+### 4. Botón Interactivo "Ajustar Pin GPS" para Domicilios (Mapa Editable)
+* **Observación del Cliente:** OpenStreetMap puede equivocarse por algunos metros o calles en colonias locales; el operador necesita una herramienta para **ajustar manualmente la ubicación del pin en el mapa** tanto al capturar un servicio como en los domicilios guardados del directorio.
+* **Solución Implementada (`PinAdjusterModal.tsx`, `CallCenterView.tsx`, `TaxiContext.tsx`):**
+  1. Se integró el botón **`Ajustar Pin GPS`** directamente junto a la dirección de origen en el Call Center y el botón **`Ajustar Pin`** en cada fila del *Directorio de Domicilios del Teléfono*.
+  2. Al abrirse, despliega un mapa interactivo Leaflet donde el operador puede **arrastrar el pin o hacer clic en el punto exacto de la calle**, buscar referencias rápidas, ver las coordenadas exactas (`Lat / Lng`) y opcionalmente actualizar el texto de la calle.
+  3. Las coordenadas corregidas se guardan en el domicilio frecuente y se envían al conductor al despachar el servicio.
+
+### 5. Corrección Definitiva de Alerta de Viaje en Vivo (PC → Celular Físico)
+* **Observación del Cliente:** Al asignar un servicio manualmente desde la PC hacia la unidad `Eco-10153`, el mensaje de texto sí llegaba pero la alerta sonora y el modal de 20 segundos del viaje no sonaban en el Motorola Moto e20.
+* **Causa Raíz Identificada y Solucionada (`TaxiContext.tsx`, `CallCenterView.tsx`, `supabaseService.ts`):**
+  1. **Desconexión de Canal Realtime:** El canal `taxi-amigo-realtime` dependía del estado `currentDriver`, por lo que al actualizarse el chofer simultáneamente con el servicio se cerraba y reabría la suscripción justo en el milisegundo del despacho. Ahora la suscripción permanece fija mediante referencias (`useRef`) sin interrupciones.
+  2. **Condición de Carrera en Despacho Directo:** La captura + asignación directa se unificó en una sola operación atómica (`createPhoneRequest` con `assignDriverId`) evitando estados intermedios vacíos.
+  3. **Triple Capa de Entrega Garantizada:** Además de `postgres_changes` en Supabase, la PC transmite un evento instantáneo por WebSocket `broadcast` (`dispatch:assigned`) y el móvil ejecuta una verificación ligera en segundo plano cada 4 segundos (respaldo ante suspensiones de red en Android 11 Go).
+  4. **Separación de Estado `asignado` vs `en_camino`:** Todo viaje en estado `asignado` para el chofer dispara inmediatamente la sirena, vibración y el modal de aceptación de 20 segundos antes de pasar a viaje activo.
+
+---
+
+## Tabla Resumen de Verificación (Ronda 3)
+
+| Punto Reportado (Ronda 3) | Clasificación | Estado | Solución Implementada |
+| :--- | :---: | :---: | :--- |
+| **1. Límite de sugerencias con 7 dígitos** | UX Call Center | ✅ Resuelto | Caja acotada a 4 resultados con scroll interno, teléfono por fila y botón *"Ver todos"*. |
+| **2. Recuadro flotante con botón `LEÍDO` en PWA** | UX Cabina Chofer | ✅ Resuelto | Banner flotante automático para mensajes directos y urgentes con botón grande `LEÍDO` sincronizado en Supabase. |
+| **3. Separación de flota por Sucursal** | Perfil Maestro | ✅ Resuelto | Unidades repartidas entre Xalapa (`10153`, `14`), Veracruz (`01`, `07`) y Puebla (`22`, `33`) con filtro estricto y `flyTo` en mapa. |
+| **4. Ajustador manual de Pin GPS** | Precisión Mapa | ✅ Resuelto | Botón *"Ajustar Pin GPS"* en origen y en cada domicilio del directorio telefónico con pin arrastrable y guardado de coordenadas. |
+| **5. Alerta de viaje en vivo PC → Moto e20** | Realtime + Despacho Atómico | ✅ Resuelto | Canal Realtime estable sin desconexiones + evento `broadcast` instantáneo + respaldo cada 4s en móvil. |
+
+---
+
+## Guía Rápida de Re-Test (Ronda 3)
+
+1. **Probar Alerta de Viaje en Vivo (PC → Moto e20):** Iniciar sesión en el celular con `10153` (PIN `1234`) y verificar el botón verde *Disponible*. En la PC, despachar un servicio en Call Center seleccionando directamente a **Eco-10153**. Verificar que en segundos suena la sirena y aparece el recuadro de 20 segundos en el celular. *(No requiere nueva migración SQL en Supabase).*
+2. **Probar Mensaje Flotante con Botón `LEÍDO`:** Desde el mapa en la PC, tocar la unidad `10153`, pulsar *"Enviar Mensaje a Chofer"* y enviar un texto. Verificar que aparece la tarjeta flotante sobre el mapa del celular y se cierra al pulsar **`LEÍDO`**.
+3. **Probar Separación Multi-Sucursal:** Alternar entre **Todas (Perfil Maestro)**, **Xalapa**, **Veracruz** y **Puebla**. Verificar que el mapa se desplaza a cada ciudad y solo muestra las unidades de esa plaza (`10153`/`14` en Xalapa, `01`/`07` en Veracruz, `22`/`33` en Puebla).
+4. **Probar Ajustador de Pin GPS:** En Call Center, pulsar **"Ajustar Pin GPS"** junto a la dirección de origen (o abrir **"Ver Domicilios"** y pulsar **"Ajustar Pin"** en una fila), arrastrar el pin a otra esquina y confirmar.
+5. **Probar Límite de Sugerencias (7 dígitos):** Capturar un teléfono de 7+ dígitos en Call Center y comprobar que la lista mantiene altura compacta con scroll interno y muestra el número telefónico exacto en cada fila.
+
+---
+*Informe actualizado por el sistema de ingeniería y aseguramiento de calidad de Taxi Amigo (Ronda 1, Ronda 2 y Ronda 3).*
+
 

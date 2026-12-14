@@ -26,7 +26,7 @@ export const FleetMap: React.FC<{
   onSelectDriver?: (driver: Driver) => void;
   selectedDriverId?: string | null;
 }> = ({ onSelectDriver, selectedDriverId }) => {
-  const { drivers, services, userLocation, locationPermission, requestUserLocation, sendInternalMessage } = useTaxi();
+  const { drivers, services, userLocation, locationPermission, requestUserLocation, sendInternalMessage, activeBranchId, activeBranch } = useTaxi();
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
@@ -114,12 +114,28 @@ export const FleetMap: React.FC<{
     };
   }, []);
 
-  // Fly to user GPS position when location arrives
+  // Fly to user GPS position when location arrives (only if Master view 'all' is active)
   useEffect(() => {
-    if (userLocation && mapInstanceRef.current) {
-      mapInstanceRef.current.flyTo([userLocation.lat, userLocation.lng], 14, { duration: 1.2 });
+    if (userLocation && mapInstanceRef.current && activeBranchId === 'all') {
+      mapInstanceRef.current.flyTo([userLocation.lat, userLocation.lng], 13, { duration: 1.2 });
     }
-  }, [userLocation]);
+  }, [userLocation, activeBranchId]);
+
+  // Fly smoothly to the selected branch city when switching Master Profile branch
+  useEffect(() => {
+    if (!mapInstanceRef.current) return;
+    if (activeBranch) {
+      mapInstanceRef.current.flyTo([activeBranch.center_lat, activeBranch.center_lng], 13, { duration: 1.1 });
+    } else if (drivers.length > 0) {
+      // Master view 'all': fit bounds across all active branch units
+      const validCoords = drivers
+        .filter(d => Number.isFinite(d.current_lat) && Number.isFinite(d.current_lng))
+        .map(d => [d.current_lat, d.current_lng] as [number, number]);
+      if (validCoords.length > 1) {
+        mapInstanceRef.current.fitBounds(validCoords, { padding: [45, 45], maxZoom: 12 });
+      }
+    }
+  }, [activeBranch, activeBranchId]);
 
   // Update Tile Layer when tileMode changes
   useEffect(() => {
@@ -146,6 +162,7 @@ export const FleetMap: React.FC<{
     routesLayer.clearLayers();
 
     const filteredDrivers = drivers.filter(d => {
+      if (activeBranchId && activeBranchId !== 'all' && d.branch_id !== activeBranchId) return false;
       if (filterStatus === 'all') return true;
       if (filterStatus === 'libre') return d.current_status === 'libre';
       if (filterStatus === 'ocupado') return ['encamino', 'asignado', 'abordar'].includes(d.current_status);
@@ -276,7 +293,7 @@ export const FleetMap: React.FC<{
         }
       }
     });
-  }, [drivers, services, filterStatus, selectedDriverId, activeUnitDetail, onSelectDriver]);
+  }, [drivers, services, filterStatus, selectedDriverId, activeUnitDetail, onSelectDriver, activeBranchId]);
 
   // Handle address geocoding search
   const handleSearchAddress = async (e: React.FormEvent) => {

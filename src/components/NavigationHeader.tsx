@@ -19,7 +19,7 @@ import {
 import { useTaxi } from '../context/TaxiContext';
 import { PWAInstallButton } from './PWAInstallButton';
 import { SupabaseConfigModal } from './SupabaseConfigModal';
-import { downloadClientReportPdf } from '../utils/generateClientReportPdf';
+import { downloadRonda3TestPlanPdf } from '../utils/generateClientReportPdf';
 
 export const NavigationHeader: React.FC = () => {
   const {
@@ -198,14 +198,14 @@ export const NavigationHeader: React.FC = () => {
             </button>
           )}
 
-          {/* Direct PDF Download Button for Client Alpha Report */}
+          {/* Direct PDF Download Button for Round 3 Report & Test Plan */}
           <button
-            onClick={downloadClientReportPdf}
-            title="Descargar Informe Oficial de Ajustes y Correcciones (Ronda 1 + Ronda 2) en PDF"
+            onClick={downloadRonda3TestPlanPdf}
+            title="Descargar Reporte de Ajustes (Ronda 3) y Plan de Pruebas en PDF"
             className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-sm shrink-0 cursor-pointer"
           >
             <FileDown className="w-3.5 h-3.5" />
-            <span>Informe PDF</span>
+            <span>Reporte y Pruebas PDF</span>
           </button>
 
           {/* Supabase Auth & Cloud Button */}

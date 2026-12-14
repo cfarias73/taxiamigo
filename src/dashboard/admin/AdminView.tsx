@@ -80,11 +80,11 @@ export const AdminView: React.FC = () => {
   const [rechargeAmount, setRechargeAmount] = useState<number>(300);
   const [rechargeNotes, setRechargeNotes] = useState<string>('Pago semanal en efectivo');
 
-  // Branch filtered base lists (Master Profile / Perfil Maestro)
-  const branchDrivers = drivers.filter(d => activeBranchId === 'all' || !d.branch_id || d.branch_id === activeBranchId);
-  const branchVehicles = vehicles.filter(v => activeBranchId === 'all' || !v.branch_id || v.branch_id === activeBranchId);
-  const branchOperators = operators.filter(op => activeBranchId === 'all' || !op.branch_id || op.branch_id === activeBranchId);
-  const branchServices = services.filter(s => activeBranchId === 'all' || !s.branch_id || s.branch_id === activeBranchId);
+  // Strict Branch filtered base lists (Master Profile / Perfil Maestro)
+  const branchDrivers = drivers.filter(d => activeBranchId === 'all' || d.branch_id === activeBranchId);
+  const branchVehicles = vehicles.filter(v => activeBranchId === 'all' || v.branch_id === activeBranchId);
+  const branchOperators = operators.filter(op => activeBranchId === 'all' || op.branch_id === activeBranchId);
+  const branchServices = services.filter(s => activeBranchId === 'all' || s.branch_id === activeBranchId);
 
   // Search filtered handlers
   const filteredDrivers = branchDrivers.filter(d => 
@@ -826,7 +826,9 @@ export const AdminView: React.FC = () => {
         isOpen={isDriverModalOpen}
         onClose={() => setIsDriverModalOpen(false)}
         driverToEdit={driverToEdit}
-        vehicles={vehicles}
+        vehicles={branchVehicles}
+        branches={branches}
+        defaultBranchId={activeBranchId}
         onSave={handleSaveDriver}
       />
 

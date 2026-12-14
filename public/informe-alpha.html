@@ -273,9 +273,12 @@
       </div>
     </div>
 
-    <div class="actions-bar">
+    <div class="actions-bar" style="flex-wrap: wrap;">
+      <a href="/REPORTE_AJUSTES_RONDA3_Y_PLAN_DE_PRUEBAS_TAXI_AMIGO.pdf" download="REPORTE_AJUSTES_RONDA3_Y_PLAN_DE_PRUEBAS_TAXI_AMIGO.pdf" class="btn-print" style="background: #059669; text-decoration: none;">
+        📋 Descargar Reporte Ronda 3 + Plan de Pruebas (.pdf)
+      </a>
       <a href="/INFORME_AJUSTES_PRUEBA_ALPHA_TAXI_AMIGO.pdf" download="INFORME_AJUSTES_PRUEBA_ALPHA_TAXI_AMIGO.pdf" class="btn-print" style="background: #d97706; text-decoration: none;">
-        📥 Descargar Archivo PDF Directo (.pdf)
+        📥 Descargar Informe Histórico Completo (.pdf)
       </a>
       <button class="btn-print" onclick="window.print()">
         🖨️ Imprimir / Guardar desde Navegador
@@ -456,19 +459,101 @@
       </tbody>
     </table>
 
+    <h2>Ronda 3 de Pruebas ("Lista de Verificación y Comentarios")</h2>
+    <p style="margin-bottom: 1rem;">En seguimiento a la tercera ronda de comentarios del cliente, se implementaron y verificaron los <strong>5 puntos clave</strong> relacionados con el control de sugerencias telefónicas, avisos flotantes en cabina del conductor, separación real de flotilla por sucursal, ajuste manual de Pin GPS y entrega garantizada de alertas de viaje hacia el celular físico.</p>
+
+    <div class="card-issue" style="border-left-color: #059669; background: #ecfdf5;">
+      <h3>1. Límite de Sugerencias Telefónicas (7+ Dígitos) sin Desbordar el Formulario</h3>
+      <p><span class="tag-obs">Pregunta del Cliente:</span> ¿Qué sucede si coinciden 30 números distintos al escribir 7 dígitos?</p>
+      <p><span class="tag-sol">Solución Implementada:</span> La caja de sugerencias ahora muestra un <strong>máximo de 4 domicilios visibles</strong> dentro de un contenedor con altura fija y scroll interno suave, ordenado por mayor uso. Cada fila incluye el <strong>número telefónico completo del cliente</strong> y, cuando existen más de 4 coincidencias, aparece el botón <strong>"Ver todos los domicilios en el Directorio"</strong>.</p>
+    </div>
+
+    <div class="card-issue" style="border-left-color: #0284c7; background: #f0f9ff;">
+      <h3>2. Recuadro Flotante en Pantalla del Chofer con Botón "LEÍDO"</h3>
+      <p><span class="tag-obs">Observación del Cliente:</span> El mensaje llegaba al ícono de la bandeja superior, pero el conductor necesita verlo desplegado en pantalla con un botón grande para confirmar lectura.</p>
+      <p><span class="tag-sol">Solución Implementada:</span> Se incorporó una tarjeta flotante sobre el mapa de la PWA que aparece automáticamente ante cualquier <strong>mensaje directo al chofer</strong> o <strong>aviso general urgente</strong>. Incluye botón ergonómico <strong>"LEÍDO"</strong> (≥ 48px) que sincroniza el acuse de lectura en Supabase y conserva copia en la bandeja de Mensajes. Nunca tapa una alerta activa de viaje de 20 segundos.</p>
+    </div>
+
+    <div class="card-issue" style="border-left-color: #d97706; background: #fffbeb;">
+      <h3>3. Separación Real de Unidades por Sucursal (Perfil Maestro)</h3>
+      <p><span class="tag-obs">Observación del Cliente:</span> Al cambiar entre Xalapa, Veracruz y Puebla en el Perfil Maestro, aparecían las mismas unidades.</p>
+      <p><span class="tag-sol">Solución Implementada:</span> Se distribuyó la flota demo con coordenadas reales por plaza: <strong>Xalapa</strong> (<code>Eco-10153</code>, <code>Eco-14</code>), <strong>Veracruz</strong> (<code>Eco-01</code>, <code>Eco-07</code>) y <strong>Puebla</strong> (<code>Eco-22</code>, <code>Eco-33</code>). El mapa (<code>FleetMap</code>), Call Center y Administración aplican filtro estricto por sucursal con desplazamiento automático del mapa hacia la ciudad elegida, además de un selector de <strong>Sucursal / Plaza</strong> al dar de alta conductores.</p>
+    </div>
+
+    <div class="card-issue" style="border-left-color: #7c3aed; background: #f5f3ff;">
+      <h3>4. Botón Interactivo "Ajustar Pin GPS" en Mapa Editable</h3>
+      <p><span class="tag-obs">Observación del Cliente:</span> OpenStreetMap puede tener variaciones en calles locales; se requiere poder mover el pin manualmente tanto al capturar llamadas como en domicilios ya guardados.</p>
+      <p><span class="tag-sol">Solución Implementada:</span> Se añadió el botón <strong>"Ajustar Pin GPS"</strong> junto a la dirección de origen y el botón <strong>"Ajustar Pin"</strong> en cada domicilio del Directorio Telefónico. Abre un mapa Leaflet interactivo donde el operador arrastra o hace clic en el punto exacto, visualiza latitud/longitud y guarda la ubicación precisa para el chofer.</p>
+    </div>
+
+    <div class="card-issue" style="border-left-color: #dc2626; background: #fef2f2;">
+      <h3>5. Corrección Definitiva de Alerta de Viaje en Vivo (PC → Motorola Moto e20)</h3>
+      <p><span class="tag-obs">Observación del Cliente:</span> Los mensajes llegaban al teléfono físico, pero al despachar un viaje a <code>Eco-10153</code> desde la PC no se disparaba la alerta ni el modal de 20 segundos en el celular.</p>
+      <p><span class="tag-sol">Causa Raíz y Solución Triple Capa:</span></p>
+      <ul>
+        <li><strong>Estabilidad del Canal Realtime:</strong> Se eliminó el reinicio del canal <code>taxi-amigo-realtime</code> cuando cambiaba el estado del chofer, manteniéndolo conectado de forma continua mediante referencias estables.</li>
+        <li><strong>Despacho Atómico sin Retraso:</strong> La creación y asignación directa desde el formulario de Call Center ahora se ejecutan en una sola escritura atómica hacia Supabase.</li>
+        <li><strong>Triple Capa de Entrega:</strong> Se combinan <code>postgres_changes</code> + evento WebSocket <code>broadcast</code> instantáneo (<code>dispatch:assigned</code>) + verificación ligera automática cada 4 segundos en el móvil para resistir ahorros de batería en Android 11 Go.</li>
+      </ul>
+    </div>
+
+    <h2>Matriz de Verificación (Ronda 3)</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Observación (Ronda 3)</th>
+          <th>Módulo</th>
+          <th>Estado</th>
+          <th>Resultado Implementado</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>1. Límite de sugerencias con 7 dígitos</td>
+          <td>Call Center</td>
+          <td><strong style="color: #059669;">✅ Resuelto</strong></td>
+          <td>Máximo 4 visibles con scroll interno, teléfono por fila y botón "Ver todos"</td>
+        </tr>
+        <tr>
+          <td>2. Recuadro flotante con botón LEÍDO</td>
+          <td>PWA Conductor</td>
+          <td><strong style="color: #059669;">✅ Resuelto</strong></td>
+          <td>Tarjeta automática para mensajes directos y urgentes con confirmación en Supabase</td>
+        </tr>
+        <tr>
+          <td>3. Flotillas separadas por Sucursal</td>
+          <td>Perfil Maestro / Mapa</td>
+          <td><strong style="color: #059669;">✅ Resuelto</strong></td>
+          <td>Xalapa (10153, 14), Veracruz (01, 07) y Puebla (22, 33) con filtro estricto</td>
+        </tr>
+        <tr>
+          <td>4. Ajustar Pin GPS manualmente</td>
+          <td>Call Center / Directorio</td>
+          <td><strong style="color: #059669;">✅ Resuelto</strong></td>
+          <td>Modal de mapa con pin arrastrable en captura de origen y en cada domicilio guardado</td>
+        </tr>
+        <tr>
+          <td>5. Alerta de viaje en vivo PC → Moto e20</td>
+          <td>Supabase Realtime</td>
+          <td><strong style="color: #059669;">✅ Resuelto</strong></td>
+          <td>Canal estable + despacho atómico + broadcast instantáneo + respaldo móvil cada 4s</td>
+        </tr>
+      </tbody>
+    </table>
+
     <div class="guide-box">
-      <h4>Guía Rápida para Re-Test del Cliente (Ronda 2)</h4>
+      <h4>Guía Rápida para Re-Test del Cliente (Ronda 3 — Sin nueva migración SQL)</h4>
       <ol>
-        <li><strong>Activar Proyecto en Supabase:</strong> Verificar en el panel de Supabase que el proyecto no esté en pausa (<em>Active</em>) y ejecutar el script SQL desde el botón superior <strong>Supabase → SQL / Tablas</strong>.</li>
-        <li><strong>Login inmediato con Eco-10153:</strong> En el teléfono Motorola Moto e20, ingresar en la PWA con el económico <strong>10153</strong> (Luis Alan Rodríguez, Chevrolet BEAT 2021, 7 días de saldo, PIN <code>1234</code>).</li>
-        <li><strong>Verificación de 7 dígitos en Teléfono:</strong> En Call Center, escribir <code>22815</code> (no satura la pantalla) y completar a <code>2281590</code> (7 dígitos) para ver el autocompletado del domicilio de Xalapa.</li>
-        <li><strong>Mensaje a Chofer en Burbuja Blanca:</strong> Tocar cualquier unidad en el mapa del Call Center y presionar el botón azul <strong>"💬 Enviar Mensaje a Chofer"</strong> dentro del globo blanco.</li>
-        <li><strong>Imprimir o Exportar este Informe a PDF:</strong> Hacer clic en el botón superior <strong>"🖨️ Imprimir / Guardar como PDF"</strong>.</li>
+        <li><strong>Alerta de Viaje en Vivo (PC → Moto e20):</strong> Con <code>Eco-10153</code> en línea en el celular, despachar un viaje desde Call Center en la PC eligiendo directamente a Eco-10153 y confirmar sirena + modal de 20 segundos en el teléfono.</li>
+        <li><strong>Mensaje Flotante con Botón LEÍDO:</strong> Tocar la unidad <code>10153</code> en el mapa de la PC, enviar un mensaje y verificar la tarjeta emergente con botón <strong>LEÍDO</strong> sobre el mapa del celular.</li>
+        <li><strong>Perfil Maestro Multi-Sucursal:</strong> Alternar entre <strong>Todas</strong>, <strong>Xalapa</strong>, <strong>Veracruz</strong> y <strong>Puebla</strong> y comprobar que cambian el mapa y las unidades mostradas.</li>
+        <li><strong>Ajustador de Pin GPS:</strong> Pulsar <strong>"Ajustar Pin GPS"</strong> en el origen o <strong>"Ajustar Pin"</strong> dentro de <em>Ver Domicilios</em>, arrastrar el pin a la esquina deseada y confirmar.</li>
+        <li><strong>Sugerencias Acotadas (7+ dígitos):</strong> Escribir un número de 7 o más dígitos en Call Center y validar la caja compacta con scroll interno y teléfono visible por fila.</li>
       </ol>
     </div>
 
     <footer>
-      Taxi Amigo • Plataforma Integral de Despacho Satelital y PWA Conductor • Informe de Ingeniería Ronda 1 y Ronda 2.
+      Taxi Amigo • Plataforma Integral de Despacho Satelital y PWA Conductor • Informe de Ingeniería Ronda 1, Ronda 2 y Ronda 3.
     </footer>
   </div>
 </body>
